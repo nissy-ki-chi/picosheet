@@ -105,14 +105,9 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
-	 * 式(中置記法)
+	 * 式。式を持たないセルでは null
 	 */
-	protected String _formula;
-
-	/**
-	 * 式(逆ポーランド式、Element配列)
-	 */
-	protected Element[] _formulaRPN;
+	protected Formula _formula;
 
 	/**
 	 * このセルのタイプ
@@ -158,19 +153,19 @@ public abstract class Cell implements Comparable<Cell> {
 	public String getFormula() {
 
 		if (_cellType == CellType.FORMULA) {
-			return "=" + _formula;
+			return "=" + _formula.source();
 		} else {
 			return null;
 		}
 	}
 
 	/**
-	 * 式を逆ポーランド記法で表現したElement配列を返します
+	 * 式を返します
 	 *
-	 * @return 式の逆ポーランド表現
+	 * @return 式。式を持たないセルでは null
 	 */
-	Element[] getFormulaRPN() {
-		return _formulaRPN;
+	Formula formula() {
+		return _formula;
 	}
 
 	/**
@@ -259,17 +254,6 @@ public abstract class Cell implements Comparable<Cell> {
 	public Element getValue() {
 		return _value;
 	}
-
-	/**
-	 * 式を逆ポーランド記法で表現したElement配列をセットします
-	 *
-	 * @param formulaRPN
-	 *            式の逆ポーランド表現
-	 */
-	void setFormulaRPN(Element[] formulaRPN) {
-		this._formulaRPN = formulaRPN;
-	}
-
 
 	/**
 	 * セル名をセットします
@@ -364,10 +348,10 @@ public abstract class Cell implements Comparable<Cell> {
 		}
 
 		Resolver resolver = getSheet().getBook().getResolver();
-		for (Element elem: getFormulaRPN()) {
-			// エレメントがセル参照の場合
-			if (elem.getType() == ElementType.REFERENCE) {
-				String refName = elem.getCellReference();
+		for (Expr reference: _formula.references()) {
+			// セル参照の場合
+			if (reference instanceof Expr.Reference cellReference) {
+				String refName = cellReference.reference();
 				if (resolver.isFullyQualifiedName(refName)) {
 					// セル参照が完全修飾セル名の場合、該当シートにセルを追加
 					Sheet otherSheet = getSheet().getBook().getSheet(resolver.getSheetNameFromFullyQualifiedName(refName));
@@ -554,58 +538,25 @@ public abstract class Cell implements Comparable<Cell> {
 			formula = formula.substring(1);
 		}
 
-		// 式を格納
-		this._formula = formula;
-		// 式をElementの配列に変換
-		Element[] infixElem = FormulaParser.split(this._formula, getSheet().getMathContext(), getCalculator().getFunctionFactory());
-		// 要素数1で、0番目のElementがエラーの場合、変換時にエラー
-		if (infixElem.length == 1 && infixElem[0].getType() == ElementType.ERROR) {
+		// 式を解析して格納する
+		this._formula = FormulaParser.makeFormula(formula);
+		if (this._formula instanceof Formula.Invalid) {
+			// 解析できなかった場合、エラーにする
 			this._status = CellStatus.ERROR;
-			this._value = infixElem[0];
+			this._value = Element.newElement(ElementType.ERROR, Element.ErrorType.INVALID_FORMULA);
 			getSheet().addErrorCell(this);
 			getCalculator().recalcReferencingCells(this);
 			return this;
 		}
 
-		// 中置記法式として正しいかチェック
-		Element errorElem = FormulaParser.checkInfixNotation(infixElem);
-		// errorElemがnullでなければチェックNG
-		if (errorElem != null) {
-			this._status = CellStatus.ERROR;
-			this._value = errorElem;
-			getSheet().addErrorCell(this);
-			getCalculator().recalcReferencingCells(this);
-			return this;
-		}
-
-		// 式を逆ポーランド記法に変換して格納する
-		this._formulaRPN = FormulaParser.infixToRPN(infixElem, getSheet().getMathContext());
-		// 要素数1で、0番目のElementがエラーの場合、変換時にエラー
-		if (this._formulaRPN.length == 1 && this._formulaRPN[0].getType() == ElementType.ERROR) {
-			this._status = CellStatus.ERROR;
-			this._value = this._formulaRPN[0];
-			this._formulaRPN = null;
-			getSheet().addErrorCell(this);
-			getCalculator().recalcReferencingCells(this);
-			return this;
-		}
-
-		// 式の中にセル参照が含まれる場合、参照していることを登録する
+		// 式の中に参照が含まれる場合、参照していることを登録する
 		Resolver resolver = getSheet().getBook().getResolver();
-		for (Element elem : this._formulaRPN) {
-			switch (elem.getType()) {
-			case REFERENCE:
-				resolver.registReferences(this, elem.getCellReference());
-				break;
-			case GROUP_REFERENCE:
-				resolver.registGroupReferences(this, elem.getGroupReference());
-				break;
-			case TABLE_REFERENCE:
-				resolver.registTableReferences(this, elem.getTableReference());
-				break;
-			default:
-				// それ以外の場合は何もしない
-				break;
+		for (Expr reference : this._formula.references()) {
+			switch (reference) {
+			case Expr.Reference cellReference -> resolver.registReferences(this, cellReference.reference());
+			case Expr.GroupReference groupReference -> resolver.registGroupReferences(this, groupReference.groupReference());
+			case Expr.TableReference tableReference -> resolver.registTableReferences(this, tableReference.tableReference());
+			default -> throw new AssertionError("Not a reference: " + reference);
 			}
 		}
 
@@ -636,16 +587,12 @@ public abstract class Cell implements Comparable<Cell> {
 	private void removeReferenceFromResolver() {
 		//
 		Resolver resolver = this.getSheet().getBook().getResolver();
-		if (this._formulaRPN != null) {
-			for (Element elem : this._formulaRPN) {
-				switch(elem.getType()) {
-				case REFERENCE:
-					resolver.removeReferences(this, elem.getCellReference());
-					break;
-				case GROUP_REFERENCE:
-					// TODO:resolver.removeGroupReferences
-//					resolver.removeGroupReferences(this, elem.getGroupReference());
+		if (this._formula != null) {
+			for (Expr reference : this._formula.references()) {
+				if (reference instanceof Expr.Reference cellReference) {
+					resolver.removeReferences(this, cellReference.reference());
 				}
+				// TODO:resolver.removeGroupReferences
 			}
 		}
 	}
@@ -681,7 +628,6 @@ public abstract class Cell implements Comparable<Cell> {
 	 */
 	private void clearForumlaMembers() {
 		this._formula = null;
-		this._formulaRPN = null;
 	}
 
 	/* (非 Javadoc)
@@ -708,12 +654,7 @@ public abstract class Cell implements Comparable<Cell> {
 			Cell c = (Cell)obj;
 			if (this.getCellType() == c.getCellType()) {
 				if (this.getCellType() == CellType.FORMULA) {
-					for (int i = 0; i < this._formulaRPN.length; i++) {
-						if (!(this._formulaRPN[i].equals(c._formulaRPN[i]))) {
-							return false;
-						}
-					}
-					return true;
+					return this._formula.source().equals(c._formula.source());
 				} else {
 					if (this.getValueString().equals(c.getValueString())) {
 						return true;

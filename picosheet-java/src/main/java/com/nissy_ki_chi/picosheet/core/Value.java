@@ -108,7 +108,12 @@ public sealed interface Value {
 		/**
 		 * 循環参照している。Excel にはない(DESIGN.md 3.8)
 		 */
-		CIRCULAR_REFERENCE
+		CIRCULAR_REFERENCE,
+		/**
+		 * 式を解析できなかった。Excel にはない(Excel は読めない式を入力させない)。
+		 * 解析できなかった式のセルの値と、そのセルを参照したセルの値になる
+		 */
+		INVALID_FORMULA
 	}
 }
 

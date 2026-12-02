@@ -48,9 +48,9 @@ public class Book {
 	 */
 	private HashMap<String, Sheet> _sheets = new HashMap<String, Sheet>();
 	/**
-	 * 関数インスタンスを生成するファクトリオブジェクト
+	 * このブックの関数の一覧(DESIGN.md 2.6、#34)
 	 */
-	private FunctionFactory _functionFactory;
+	private final FunctionRegistry _functions = FunctionRegistry.withBuiltins();
 
 
 	/**
@@ -79,8 +79,6 @@ public class Book {
 		this._name = bookName;
 		this._calculator = new Calculator(this);
 		this._resolver = new Resolver(this);
-		this._functionFactory = new FunctionFactory();
-		this._functionFactory.loadBuiltinFunctions();
 	}
 
 
@@ -120,11 +118,13 @@ public class Book {
 	}
 
 	/**
-	 * 関数ファクトリを返します。
-	 * @return 関数ファクトリ
+	 * このブックの関数の一覧を返します。<br>
+	 * 組み込みの関数は最初から登録されています。関数を登録・削除すると、このブックの式で使えるようになります。
+	 * 関数名は計算するときに探すので、登録や削除のあとに再計算すれば結果に反映されます。
+	 * @return 関数の一覧
 	 */
-	FunctionFactory getFunctionFactory() {
-		return this._functionFactory;
+	public FunctionRegistry getFunctions() {
+		return this._functions;
 	}
 
 	/**
@@ -261,14 +261,12 @@ public class Book {
 		return _calculator.isRecalcEnable();
 	}
 
-	// TODO: 関数の追加・変更・削除が行えるようにする。
-
 	/**
-	 * 利用可能な関数名の配列を返します。
+	 * 利用可能な関数名の配列を、大文字にして名前の順で返します。
 	 * @return 関数名の配列
 	 */
 	public String[] getFunctionNames() {
-		return _functionFactory.getFunctionNmes();
+		return _functions.names().toArray(new String[0]);
 	}
 
 

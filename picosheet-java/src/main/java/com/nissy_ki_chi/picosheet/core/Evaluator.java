@@ -341,7 +341,12 @@ final class Evaluator {
 			// 負の数の小数乗(Excel でも #NUM!)や、大きすぎる結果
 			return INVALID_NUMBER;
 		}
-		return new Value.Numeric(BigDecimal.valueOf(result).round(_mc));
+		// double から作ると 4^0.5 が 2.0 になるので、末尾の0を取る(指数表記にならないよう、整数は scale を0にする)
+		BigDecimal number = BigDecimal.valueOf(result).round(_mc).stripTrailingZeros();
+		if (number.scale() < 0) {
+			number = number.setScale(0);
+		}
+		return new Value.Numeric(number);
 	}
 
 	private static boolean isInteger(BigDecimal value) {

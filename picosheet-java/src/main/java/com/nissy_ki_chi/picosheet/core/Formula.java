@@ -16,6 +16,9 @@
  */
 package com.nissy_ki_chi.picosheet.core;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -35,6 +38,40 @@ sealed interface Formula {
 	 * @return 式の文字列(先頭の = は含まない)
 	 */
 	String source();
+
+	/**
+	 * 式の中の参照(セル・グループ・テーブル)を、式に書かれた順に返します。
+	 * 同じ参照が何度も書かれていれば、その回数だけ返します。解析できなかった式では空のリストを返します。
+	 * @return 参照の Expr(Expr.Reference、Expr.GroupReference、Expr.TableReference)のリスト
+	 */
+	default List<Expr> references() {
+		if (!(this instanceof Parsed parsed)) {
+			return Collections.emptyList();
+		}
+		List<Expr> references = new ArrayList<>();
+		collectReferences(parsed.expr(), references);
+		return Collections.unmodifiableList(references);
+	}
+
+	private static void collectReferences(Expr expr, List<Expr> references) {
+		switch (expr) {
+			case Expr.Reference reference -> references.add(reference);
+			case Expr.GroupReference group -> references.add(group);
+			case Expr.TableReference table -> references.add(table);
+			case Expr.Literal literal -> {
+			}
+			case Expr.Unary unary -> collectReferences(unary.operand(), references);
+			case Expr.Binary binary -> {
+				collectReferences(binary.leftOperand(), references);
+				collectReferences(binary.rightOperand(), references);
+			}
+			case Expr.Function function -> {
+				for (Expr argument : function.arguments()) {
+					collectReferences(argument, references);
+				}
+			}
+		}
+	}
 
 	/**
 	 * 解析できた式

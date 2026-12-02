@@ -65,12 +65,13 @@ public class FunctionTest extends TestCase {
 		cell.setFormula("SUM(2, 3, SUM(1,1,1))");
 		assertEquals(new BigDecimal("8"), cell.getValue().getNumber());
 
+		// SUM() は引数の個数が合わないので #VALUE!。引数のエラーは外側の SUM の結果になる
 		cell.setFormula("SUM(SUM(), 2, 3)");
-		assertEquals(new BigDecimal("5"), cell.getValue().getNumber());
+		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
 		cell.setFormula("SUM(2, SUM(), 3)");
-		assertEquals(new BigDecimal("5"), cell.getValue().getNumber());
+		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
 		cell.setFormula("SUM(2, 3, SUM())");
-		assertEquals(new BigDecimal("5"), cell.getValue().getNumber());
+		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
 
 		cell.setFormula("SUM(SUM(SUM(1),SUM(1,2,3),SUM(1,2,3)), 2, 3)");
 		assertEquals(new BigDecimal("18"), cell.getValue().getNumber());
@@ -205,12 +206,13 @@ public class FunctionTest extends TestCase {
 		cell.setFormula("AND(10=10,1<5,-4<>4)");
 		assertEquals(true, cell.getValue().getBoolean().booleanValue());
 
+		// 数値は0以外なら TRUE として扱う(Excel と同じ)
 		cell.setFormula("AND(123)");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_PARAMETER, cell.getValue().getErrorType());
+		assertEquals(true, cell.getValue().getBoolean().booleanValue());
 		cell.setFormula("AND(1)");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_PARAMETER, cell.getValue().getErrorType());
+		assertEquals(true, cell.getValue().getBoolean().booleanValue());
+		cell.setFormula("AND(0)");
+		assertEquals(false, cell.getValue().getBoolean().booleanValue());
 	}
 
 	public void testOR() {
@@ -236,12 +238,13 @@ public class FunctionTest extends TestCase {
 		cell.setFormula("OR(10=10,1>5,-4=4)");
 		assertEquals(true, cell.getValue().getBoolean().booleanValue());
 
+		// 数値は0以外なら TRUE として扱う(Excel と同じ)
 		cell.setFormula("OR(123)");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_PARAMETER, cell.getValue().getErrorType());
+		assertEquals(true, cell.getValue().getBoolean().booleanValue());
 		cell.setFormula("OR(1)");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_PARAMETER, cell.getValue().getErrorType());
+		assertEquals(true, cell.getValue().getBoolean().booleanValue());
+		cell.setFormula("OR(0)");
+		assertEquals(false, cell.getValue().getBoolean().booleanValue());
 	}
 
 	public void testNOT() {

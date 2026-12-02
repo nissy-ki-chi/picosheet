@@ -196,12 +196,7 @@ public class PlainCell extends Cell implements Comparable<Cell> {
 			Cell c = (Cell)obj;
 			if (this.getCellType() == c.getCellType()) {
 				if (this.getCellType() == CellType.FORMULA) {
-					for (int i = 0; i < this._formulaRPN.length; i++) {
-						if (!(this._formulaRPN[i].equals(c._formulaRPN[i]))) {
-							return false;
-						}
-					}
-					return true;
+					return this._formula.source().equals(c._formula.source());
 				} else {
 					if (this.getValueString().equals(c.getValueString())) {
 						return true;

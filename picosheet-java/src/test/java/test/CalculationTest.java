@@ -341,18 +341,19 @@ public class CalculationTest extends TestCase {
 		cell.setFormula("SUM(1,2,3)=6");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
 		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		// 比較は左から順に計算する(DESIGN.md 3.4)。(1=1)=1 は TRUE=1 で、論理値と数値は等しくない
 		cell.setFormula("1=1=1");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertEquals(new Boolean(false), cell.getValue().getBoolean());
 		cell.setFormula("1=2=3");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
 		assertEquals(new Boolean(false), cell.getValue().getBoolean());
 		cell.setFormula("SUM(1,2,3)=6=(10-4)");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertEquals(new Boolean(false), cell.getValue().getBoolean());
 		cell.setFormula("1=1=true");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertEquals(new Boolean(true), cell.getValue().getBoolean());
 		cell.setFormula("1+1/2=1.5");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
 		assertEquals(new Boolean(true), cell.getValue().getBoolean());
@@ -445,15 +446,16 @@ public class CalculationTest extends TestCase {
 		cell.setFormula("true < false");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
 		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		// 論理値どうしも大小を比べられる(Excel と同じく FALSE < TRUE)
 		cell.setFormula("true <= true");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertEquals(new Boolean(true), cell.getValue().getBoolean());
 		cell.setFormula("true > true");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
 		assertEquals(new Boolean(false), cell.getValue().getBoolean());
 		cell.setFormula("true >= true");
 		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertEquals(new Boolean(true), cell.getValue().getBoolean());
 
 	}
 
@@ -508,13 +510,18 @@ public class CalculationTest extends TestCase {
 		assertEquals("abc223.456", cell.getValue().getString());
 		cell.setFormula("33/3&\"abc\" & 123.456+100");
 		assertEquals("11abc223.456", cell.getValue().getString());
+		// 数値を文字列にするときは末尾の0を付けない(DESIGN.md 1.2)
 		cell.setFormula("\"abc\" & 123.456+100-(0.456+3)");
-		assertEquals("abc220.000", cell.getValue().getString());
+		assertEquals("abc220", cell.getValue().getString());
 	}
 
 	public void testCalculation8() {
+		// 空の式は解析できない式として扱う(Excel も = だけの式は入力させない)
 		cell.setFormula("");
-		assertEquals(ElementType.EMPTY, cell.getValue().getType());
+		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		cell.setValue("=");
+		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
 		// TODO: nullセット時の動作はnullpointerでいい？他も同様。
 	}
 
@@ -527,7 +534,24 @@ public class CalculationTest extends TestCase {
 		assertEquals("2", cell.getValueString());
 	}
 
+	/**
+	 * 日付の計算は、日付の型(DESIGN.md 4.1)を決めるまで #VALUE! になること
+	 */
 	public void testDateCalculation() {
+		sheet.addCell("dateCell1").setValue("2014/05/25 12:00:00");
+		sheet.addCell("dateCell2").setValue("1:23:45");
+
+		cell.setFormula("dateCell1 + dateCell2");
+		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
+		cell.setFormula("dateCell1 + 1");
+		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
+	}
+
+	/**
+	 * RPN で計算していたときの日付の計算(ミリ秒で足し引きして日付にする)。<br>
+	 * TODO: 日付の型(DESIGN.md 4.1)を決めたら、決めた計算の決まりに合わせて書き直し、名前を test で始めて動かす
+	 */
+	public void pendingTestDateCalculation() {
 		sheet.addCell("dateCell1").setValue("2014/05/25 12:00:00");
 		sheet.addCell("dateCell2").setValue("1:23:45");
 
@@ -564,8 +588,9 @@ public class CalculationTest extends TestCase {
 //		sheet.setMathContext(new MathContext(3, RoundingMode.HALF_UP));
 		sheet.getCell("targetCell").setFormula("1");
 
+		// 引数の個数が合わなければ #VALUE!(DESIGN.md 2.6。Excel では SUM() は入力できない)
 		cell.setFormula("SUM()");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(0));
+		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
 		cell.setFormula("SUM(1)");
 		assertEquals(cell.getValue().getNumber(), new BigDecimal(1));
 		cell.setFormula("SUM(1,2,3)");

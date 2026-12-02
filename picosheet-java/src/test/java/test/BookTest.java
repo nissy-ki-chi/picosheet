@@ -19,12 +19,19 @@
  */
 package test;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Arrays;
 
+import com.nissy_ki_chi.picosheet.core.Argument;
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.BuiltinFunctionsConstants;
+import com.nissy_ki_chi.picosheet.core.Cell;
+import com.nissy_ki_chi.picosheet.core.FunctionSpec;
+import com.nissy_ki_chi.picosheet.core.ParameterKind;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
+import com.nissy_ki_chi.picosheet.core.Value;
 
 import junit.framework.TestCase;
 
@@ -207,16 +214,20 @@ public class BookTest extends TestCase {
 
 	public void testFunctionNames() {
 
-		// BuiltinFunctionsConstants.BUILTIN_FUNCTIONSで定義した関数が利用可能であること
-		String[] funcNameFromConst = new String[BuiltinFunctionsConstants.BUILTIN_FUNCTIONS.length];
-		for (int i = 0; i < BuiltinFunctionsConstants.BUILTIN_FUNCTIONS.length; i++) {
-			funcNameFromConst[i] = BuiltinFunctionsConstants.BUILTIN_FUNCTIONS[i][0];
-		}
+		// ブックの関数の一覧にある関数名を、名前の順で返すこと
 		String[] funcNameFromBook = this.book.getFunctionNames();
+		assertEquals(new ArrayList<String>(this.book.getFunctions().names()), Arrays.asList(funcNameFromBook));
 
-		Arrays.sort(funcNameFromConst);
-		Arrays.sort(funcNameFromBook);
-		assertTrue(Arrays.equals(funcNameFromConst, funcNameFromBook));
+		// BuiltinFunctionsConstants.BUILTIN_FUNCTIONSで定義した関数が、引き続き利用可能であること
+		for (String[] function : BuiltinFunctionsConstants.BUILTIN_FUNCTIONS) {
+			assertTrue(function[0], Arrays.asList(funcNameFromBook).contains(function[0]));
+		}
+
+		// ブックの関数の一覧に登録した関数が利用可能であること
+		this.book.getFunctions().register("double", FunctionSpec.of(ParameterKind.VALUE),
+				(args, context) -> new Value.Numeric(((Value.Numeric) ((Argument.Single) args.get(0)).value()).value().multiply(new BigDecimal(2))));
+		Cell cell = this.book.addSheet("functions").addCell("cell").setFormula("DOUBLE(21)");
+		assertEquals(new BigDecimal(42), cell.getValue().getNumber());
 	}
 
 

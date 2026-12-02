@@ -217,6 +217,35 @@ public class Resolver {
 	}
 
 	/**
+	 * テーブル名もしくはテーブル名＋範囲名の文字列表現から、その範囲のRangeオブジェクトを返します。
+	 * テーブル名が見つからなかった場合、ReferenceNotFoundExceptionがスローされます
+	 * @param tableName テーブル名
+	 * @return テーブル全体、または指定された範囲のRangeオブジェクト
+	 * @throws IllegalArgumentException 範囲の指定が正しくない場合
+	 */
+	Range getRangeFromTable(String tableName) {
+		// 対象とするシートの決定
+		Sheet targetSheet;
+		String targetTable;
+		if (tableName.contains("!")) {
+			String[] sheetTable = tableName.split("!");
+			targetSheet = this._book.getSheet(sheetTable[0]);
+			targetTable = sheetTable[1];
+		} else {
+			targetSheet = this._currentSheet;
+			targetTable = tableName;
+		}
+		int p = targetTable.indexOf('#');
+		if ((p > 0) && (p != targetTable.length() - 1)) {
+			// テーブル名に範囲指定が付いている場合、その範囲のRangeオブジェクトを返す
+			return targetSheet.getTable(targetTable.substring(0, p + 1)).getRange(targetTable.substring(p + 1));
+		} else {
+			// そうでない場合、テーブル全体のRangeオブジェクトを返す
+			return targetSheet.getTable(targetTable).getRange();
+		}
+	}
+
+	/**
 	 * このセルが他のセルを参照していることを登録します
 	 * @param referenceCell 他のセルを参照しているセルオブジェクト
 	 * @param referencesCellName 参照先のセル名
