@@ -533,23 +533,6 @@ public class CalculationTest extends TestCase {
 	}
 
 	/**
-	 * 日付の計算は、日付の型(DESIGN.md 4.1)を決めるまで #VALUE! になること
-	 */
-	public void testDateCalculation() {
-		sheet.addCell("dateCell1").setValue("2014/05/25 12:00:00");
-		sheet.addCell("dateCell2").setValue("1:23:45");
-
-		cell.setFormula("dateCell1 + dateCell2");
-		assertEquals(ErrorKind.WRONG_VALUE, cell.getValue().asErrorKind());
-		cell.setFormula("dateCell1 + 1");
-		assertEquals(ErrorKind.WRONG_VALUE, cell.getValue().asErrorKind());
-	}
-
-	/**
-	 * RPN で計算していたときの日付の計算(ミリ秒で足し引きして日付にする)。<br>
-	 * TODO: 日付の型(DESIGN.md 4.1)を決めたら、決めた計算の決まりに合わせて書き直し、名前を test で始めて動かす
-	 */
-	/**
 	 * 日時の計算は加減算だけ。数値は日数で、小数の部分は時刻(DESIGN.md 3.12)
 	 */
 	public void testDateCalculation() {
