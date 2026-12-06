@@ -16,9 +16,15 @@
  */
 package com.nissy_ki_chi.picosheet.core;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
@@ -37,6 +43,10 @@ class Calculator {
 	 * 自動再計算の有効無効を示すフラグ
 	 */
 	private boolean _recalcEnabled;
+	/**
+	 * NotYetCalculated で計算をやり直した回数(テスト用)
+	 */
+	private long _retryCount;
 
 	/**
 	 * このオブジェクトを所有するBookオブジェクトを指定して、このオブジェクトを初期化します。
@@ -73,8 +83,7 @@ class Calculator {
 
 		// 再計算が許可されていれば即時に再計算する
 		if (this._recalcEnabled) {
-			doCalc(cell);
-			recalcReferencingCells(cell);
+			recalculate(List.of(cell));
 		}
 
 	}
@@ -86,8 +95,8 @@ class Calculator {
 	 * @param cells 計算キューに追加するCellオブジェクトを含むSet
 	 */
 	void calc(Set<Cell> cells)   {
-		for (Cell cell : cells) {
-			calc(cell);
+		if (this._recalcEnabled) {
+			recalculate(cells);
 		}
 	}
 
@@ -102,21 +111,15 @@ class Calculator {
 		List<Cell> recalcCells = new ArrayList<Cell>();
 		for (Sheet sheet: this._book.getSheets()) {
 			for (Cell cell: sheet.getCells()) {
-				if (cell.getCellType().equals(Cell.CellType.FORMULA)) {
-					// セルのタイプが式であっても、解析できなかった式のセルは対象外
-					if (cell.formula() instanceof Formula.Invalid) {
-						continue;
-					} else {
-						cell.setStatus(Cell.CellStatus.REQUIRE_CALCULATION);
-						recalcCells.add(cell);
-					}
+				// 解析できなかった式のセルは対象外
+				if (isCalculable(cell)) {
+					cell.setStatus(Cell.CellStatus.REQUIRE_CALCULATION);
+					recalcCells.add(cell);
 				}
 			}
 		}
 		// 計算対象のセルを計算する
-		for (Cell cell: recalcCells) {
-			doCalc(cell);
-		}
+		recalculate(recalcCells);
 	}
 
 	/**
@@ -145,9 +148,7 @@ class Calculator {
 
 		// このセルを参照しているセルがある場合、それらも再計算が必要
 		// このセルを参照しているすべてのセル(=再計算が必要なセル)を取得して再計算する
-		Resolver resolver = this._book.getResolver();
-		Set<Cell> recalcCells = resolver.getReferencingCells(cell);
-		recalcReferencingCells(recalcCells);
+		recalculate(List.of(cell));
 	}
 
 	/**
@@ -157,62 +158,186 @@ class Calculator {
 	void recalcReferencingCells(Collection<Cell> recalcCells) {
 		// 再計算対象となったセルを「計算必要」ステータスにする
 		for (Cell refCell : recalcCells) {
-			refCell.setStatus(CellStatus.REQUIRE_CALCULATION);
+			if (isCalculable(refCell)) {
+				refCell.setStatus(CellStatus.REQUIRE_CALCULATION);
+			}
 		}
 		// 再計算対象となったセルを計算する
-		for (Cell refCell : recalcCells) {
-			doCalc(refCell);
-		}
+		recalculate(recalcCells);
 
 	}
 
 
 	/**
-	 * 渡されたセルを計算します。<br>
-	 * 式の計算は Evaluator が行います。参照先のセルが「計算必要」なら、参照から値を得る口の中で先に計算します。
-	 * 計算した結果がエラーなら、セルの状態をエラーにします。
-	 * @param cell セルオブジェクト
+	 * NotYetCalculated で計算をやり直した回数を返します。循環のないブックでは増えません(テスト用)。
+	 * @return 計算をやり直した回数
 	 */
-	private void doCalc(Cell cell) {
-
-		// セルのタイプが式でなければ何もしない
-		if (cell.getCellType() != CellType.FORMULA) {
-			return;
-		}
-		// セルのタイプが式であっても、ステータスが「計算必要」でなければ何もしない
-		if (cell.getStatus() != CellStatus.REQUIRE_CALCULATION) {
-			return;
-		}
-		// 解析できなかった式は計算しない(値は式を設定したときにエラーにしてある)
-		if (!(cell.formula() instanceof Formula.Parsed parsed)) {
-			return;
-		}
-
-		// セルの状態を計算中にする
-		cell.setStatus(CellStatus.UNDER_CALCULATION);
-
-		Evaluator evaluator = new Evaluator(cell.getSheet().getMathContext(), new CellLookup(cell), _book.getFunctions());
-		Value result = evaluator.evaluate(parsed.expr());
-
-		cell.setValue(ElementValues.toElement(result));
-		cell.setStatus(result instanceof Value.Error ? CellStatus.ERROR : CellStatus.CALCULATED);
+	long retryCount() {
+		return _retryCount;
 	}
 
 	/**
-	 * 参照先のセルが計算必要の場合、計算します。計算中の場合は循環参照しているので、循環参照のエラーにします。
-	 * @param cell 参照先のセル
+	 * 計算できるセル(解析できた式を持つセル)かどうかを返します。
 	 */
-	private void recalcIfRequired(Cell cell) {
-		// 参照するセルのステータスが計算中の場合、循環参照している
-		if (cell.getStatus() == CellStatus.UNDER_CALCULATION) {
-			// 循環参照エラーの値をセットする
-			cell.setValue(ElementValues.toElement(CIRCULAR_REFERENCE));
-			cell.setStatus(CellStatus.ERROR);
+	private static boolean isCalculable(Cell cell) {
+		return cell.getCellType() == CellType.FORMULA && cell.formula() instanceof Formula.Parsed;
+	}
+
+	/**
+	 * 渡されたセルと、それらを参照しているセルを再計算します(DESIGN.md 3.8)。<br>
+	 * 渡されたセルのうち計算できて「計算必要」のものと、渡されたセルから参照の表をたどって見つかった計算できるセルを、
+	 * Kahn のアルゴリズムで決めた順に、自分で持つスタックを使って計算します。セルの間では再帰を使いません。
+	 * @param changedCells 値や式を変えたセル
+	 */
+	private void recalculate(Collection<Cell> changedCells) {
+		Resolver resolver = _book.getResolver();
+
+		// 1. 集める：参照の表を幅優先探索でたどり、「計算必要」のセルを集める
+		Set<Cell> targets = new LinkedHashSet<>();
+		Set<Cell> visited = new HashSet<>();
+		Deque<Cell> queue = new ArrayDeque<>();
+		for (Cell cell : changedCells) {
+			if (isCalculable(cell) && cell.getStatus() == CellStatus.REQUIRE_CALCULATION) {
+				targets.add(cell);
+			}
+			if (visited.add(cell)) {
+				queue.add(cell);
+			}
+		}
+		while (!queue.isEmpty()) {
+			for (Cell referencing : resolver.getDirectReferencingCells(queue.poll())) {
+				// 式を持たないセルは、値が変わらないので先をたどらない
+				if (!isCalculable(referencing)) {
+					continue;
+				}
+				if (targets.add(referencing)) {
+					referencing.setStatus(CellStatus.REQUIRE_CALCULATION);
+				}
+				if (visited.add(referencing)) {
+					queue.add(referencing);
+				}
+			}
 		}
 
-		// 参照するセルのステータスが計算必要の場合、計算を行う
-		if (cell.getStatus() == CellStatus.REQUIRE_CALCULATION) {
-			doCalc(cell);
+		// 2. 数える：集めたセルの中にある参照先の数
+		Map<Cell, Integer> inDegree = new HashMap<>();
+		for (Cell cell : targets) {
+			inDegree.putIfAbsent(cell, 0);
+			for (Cell referencing : resolver.getDirectReferencingCells(cell)) {
+				if (targets.contains(referencing)) {
+					inDegree.merge(referencing, 1, Integer::sum);
+				}
+			}
+		}
+
+		// 3. 並べる：Kahn のアルゴリズム。順番に入らなかったセルは残り
+		List<Cell> order = new ArrayList<>(targets.size());
+		Deque<Cell> ready = new ArrayDeque<>();
+		for (Cell cell : targets) {
+			if (inDegree.get(cell) == 0) {
+				ready.add(cell);
+			}
+		}
+		while (!ready.isEmpty()) {
+			Cell cell = ready.poll();
+			order.add(cell);
+			for (Cell referencing : resolver.getDirectReferencingCells(cell)) {
+				if (targets.contains(referencing) && inDegree.merge(referencing, -1, Integer::sum) == 0) {
+					ready.add(referencing);
+				}
+			}
+		}
+
+		// 4. 積む：残りを下に、その上に Kahn の順が上から出てくるように積む
+		Deque<Cell> stack = new ArrayDeque<>();
+		Set<Cell> ordered = new HashSet<>(order);
+		for (Cell cell : targets) {
+			if (!ordered.contains(cell)) {
+				stack.push(cell);
+			}
+		}
+		for (int i = order.size() - 1; i >= 0; i--) {
+			stack.push(order.get(i));
+		}
+
+		// 5. 計算する
+		calculate(stack);
+	}
+
+	/**
+	 * スタックに積んだセルを、上から計算します。<br>
+	 * 参照先が「計算必要」なら、参照先を積んで先に計算し、そのあとでこのセルを最初から計算し直します。
+	 * 参照先が「計算中」なら、スタックのその参照先から上の計算中のセルが循環しているので、循環参照のエラーにします。
+	 * @param stack 計算するセルのスタック
+	 */
+	private void calculate(Deque<Cell> stack) {
+		while (!stack.isEmpty()) {
+			Cell cell = stack.peek();
+			if (cell.getStatus() != CellStatus.REQUIRE_CALCULATION && cell.getStatus() != CellStatus.UNDER_CALCULATION) {
+				// もう計算済み
+				stack.pop();
+				continue;
+			}
+			cell.setStatus(CellStatus.UNDER_CALCULATION);
+			try {
+				Formula.Parsed parsed = (Formula.Parsed) cell.formula();
+				Evaluator evaluator = new Evaluator(cell.getSheet().getMathContext(), new CellLookup(cell), _book.getFunctions());
+				Value result = evaluator.evaluate(parsed.expr());
+				cell.setValue(ElementValues.toElement(result));
+				cell.setStatus(result instanceof Value.Error ? CellStatus.ERROR : CellStatus.CALCULATED);
+				stack.pop();
+			} catch (NotYetCalculated e) {
+				// 先に参照先を計算する。cell は計算中のまま待つ
+				_retryCount++;
+				for (Cell pending : e.cells) {
+					stack.push(pending);
+				}
+			} catch (CircularReferenceFound e) {
+				// スタックの e.cell から上の計算中のセルが循環している。循環参照のエラーにする
+				// (エラーにしたセルは、上に出てきたときに計算済みとして取り除かれる)
+				for (Cell stacked : stack) {
+					if (stacked.getStatus() == CellStatus.UNDER_CALCULATION) {
+						stacked.setValue(ElementValues.toElement(CIRCULAR_REFERENCE));
+						stacked.setStatus(CellStatus.ERROR);
+					}
+					if (stacked == e.cell) {
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * 参照先のセルがまだ計算されていないことを知らせる例外です。パッケージの外には出しません。
+	 */
+	private static final class NotYetCalculated extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+		/**
+		 * 先に計算するセル
+		 */
+		final transient List<Cell> cells;
+
+		NotYetCalculated(List<Cell> cells) {
+			super(null, null, false, false);
+			this.cells = cells;
+		}
+	}
+
+	/**
+	 * 計算中のセルを参照した(循環している)ことを知らせる例外です。パッケージの外には出しません。<br>
+	 * 公開している CircularReferenceException とは別のものです。
+	 */
+	private static final class CircularReferenceFound extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+		/**
+		 * 参照した計算中のセル
+		 */
+		final transient Cell cell;
+
+		CircularReferenceFound(Cell cell) {
+			super(null, null, false, false);
+			this.cell = cell;
 		}
 	}
 
@@ -221,7 +346,8 @@ class Calculator {
 
 	/**
 	 * 計算しているセルから見た、参照から値を得る口です(DESIGN.md 3.8)。<br>
-	 * 参照先のセルが計算必要なら、先に計算します(再帰)。Kahn のアルゴリズムで順番を決める再計算は、次の段階で作ります。
+	 * 参照先のセルが「計算必要」なら NotYetCalculated を、「計算中」なら CircularReferenceFound を投げます。
+	 * 範囲の中に計算していないセルが複数あれば、まとめて知らせます。
 	 */
 	private final class CellLookup implements Evaluator.ReferenceLookup {
 
@@ -251,11 +377,8 @@ class Calculator {
 			} catch (ReferenceNotFoundException | IllegalArgumentException e) {
 				return new Argument.Single(INVALID_REFERENCE);
 			}
-			List<Value> values = new ArrayList<>(range.getRowSize() * range.getColSize());
 			// Range.getCells() は行ごとの順(左から右、上から下)
-			for (Cell cell : range.getCells()) {
-				values.add(valueOf(cell));
-			}
+			List<Value> values = valuesOf(range.getCells());
 			return new ValueArea(range.getRowSize(), range.getColSize(), values);
 		}
 
@@ -267,19 +390,55 @@ class Calculator {
 			} catch (ReferenceNotFoundException e) {
 				return new Argument.Single(INVALID_REFERENCE);
 			}
-			List<Value> values = new ArrayList<>(cells.size());
-			for (Cell cell : cells) {
-				values.add(valueOf(cell));
-			}
-			return new ValueBag(values);
+			return new ValueBag(valuesOf(cells));
 		}
 
 		/**
-		 * 参照先のセルを、必要なら計算してから、その値を返します。
+		 * 参照先のセルの値を返します。
 		 */
 		private Value valueOf(Cell referCell) {
-			recalcIfRequired(referCell);
+			checkCalculated(referCell);
+			if (isPending(referCell)) {
+				throw new NotYetCalculated(List.of(referCell));
+			}
 			return ElementValues.toValue(referCell.getValue());
+		}
+
+		/**
+		 * 範囲のセルの値を返します。計算していないセルがあれば、まとめて知らせます。
+		 */
+		private List<Value> valuesOf(Collection<Cell> cells) {
+			List<Cell> pending = new ArrayList<>();
+			for (Cell cell : cells) {
+				checkCalculated(cell);
+				if (isPending(cell)) {
+					pending.add(cell);
+				}
+			}
+			if (!pending.isEmpty()) {
+				throw new NotYetCalculated(pending);
+			}
+			List<Value> values = new ArrayList<>(cells.size());
+			for (Cell cell : cells) {
+				values.add(ElementValues.toValue(cell.getValue()));
+			}
+			return values;
+		}
+
+		/**
+		 * 参照先のセルが計算中なら、循環していることを知らせます。
+		 */
+		private void checkCalculated(Cell referCell) {
+			if (referCell.getStatus() == CellStatus.UNDER_CALCULATION) {
+				throw new CircularReferenceFound(referCell);
+			}
+		}
+
+		/**
+		 * 参照先のセルが、先に計算する必要があるかどうかを返します。
+		 */
+		private boolean isPending(Cell referCell) {
+			return referCell.getStatus() == CellStatus.REQUIRE_CALCULATION && isCalculable(referCell);
 		}
 
 		/**

@@ -674,8 +674,8 @@ public class Sheet implements Comparable<Sheet> {
 		Set<Cell> referencingCells = resolver.getReferencingCells(group);
 		for (Cell cell: referencingCells) {
 			cell.setStatus(CellStatus.REQUIRE_CALCULATION);
-			calcurator.calc(cell);
 		}
+		calcurator.calc(referencingCells);
 	}
 
 	/* (非 Javadoc)

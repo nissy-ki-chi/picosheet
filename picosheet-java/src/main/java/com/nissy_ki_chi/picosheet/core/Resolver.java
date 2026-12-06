@@ -16,10 +16,12 @@
  */
 package com.nissy_ki_chi.picosheet.core;
 
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
@@ -276,37 +278,35 @@ public class Resolver {
 		}
 	}
 
-	Set<Cell> getReferencingCells(Cell referenceCell) {
-		Set<Cell> returnCell = new HashSet<Cell>();
-		getReferencingCellsRecursive(referenceCell, returnCell);
-		return returnCell;
-	}
-
 	/**
-	 * 渡されたセルを参照しているセルを再帰的に調査し、引数referencingCellsにセットします。<br>
-	 * このメソッドの実行前の時点でreferencingCellsにセルがセットされていた場合、調査したセルは既存のreferencingCellsに追加されていきます。
-	 * @param cell 調査対象のセル
-	 * @param referencingCells 調査対象のセルを参照しているセル
+	 * 渡されたセルを参照しているセルを、参照の表をたどってすべて返します。<br>
+	 * 長くつながったセルでも深くならないよう、再帰を使わずに幅優先探索でたどります。
+	 * @param referenceCell 調査対象のセル
+	 * @return 調査対象のセルを直接・間接に参照しているセル
 	 */
-	private void getReferencingCellsRecursive(Cell cell, Set<Cell> referencingCells){
-
-		//このセルを参照しているセルを得る
-		Set<Cell> set = _references.get(cell.getFullyQualifiedName());
-		
-		if (set == null) {
-			// 参照しているセルが無い場合終了
-			return;
-		} else {
-			// 参照しているセルをreferencingCellsに追加し、再帰する。
-			Iterator<Cell> iter = set.iterator();
-			while(iter.hasNext()){
-				Cell refCell = iter.next();
-				if (! referencingCells.contains(refCell)) {
-					referencingCells.add(refCell);
-					getReferencingCellsRecursive(refCell, referencingCells);
+	Set<Cell> getReferencingCells(Cell referenceCell) {
+		Set<Cell> referencingCells = new HashSet<Cell>();
+		Deque<Cell> queue = new ArrayDeque<Cell>();
+		queue.add(referenceCell);
+		while (!queue.isEmpty()) {
+			for (Cell refCell : getDirectReferencingCells(queue.poll())) {
+				if (referencingCells.add(refCell)) {
+					queue.add(refCell);
 				}
 			}
 		}
+		return referencingCells;
+	}
+
+	/**
+	 * 渡されたセルを直接参照しているセルを返します。<br>
+	 * グループやテーブルを通して参照しているセルも含みます。参照しているセルが無い場合、空のSetが返されます。
+	 * @param referenceCell 調査対象のセル
+	 * @return 調査対象のセルを直接参照しているセル(変更できない)
+	 */
+	Set<Cell> getDirectReferencingCells(Cell referenceCell) {
+		Set<Cell> set = _references.get(referenceCell.getFullyQualifiedName());
+		return set == null ? Collections.emptySet() : Collections.unmodifiableSet(set);
 	}
 
 	/**
