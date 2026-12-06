@@ -35,7 +35,7 @@ public class ElasticCellWrapper {
 		_cbw = cbw;
 	}
 
-	public Element getValue() {
+	public Value getValue() {
 		return _cell.getValue();
 	}
 

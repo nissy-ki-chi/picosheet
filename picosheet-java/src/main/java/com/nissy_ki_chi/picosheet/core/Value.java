@@ -21,12 +21,75 @@ import java.util.Objects;
 
 /**
  * セルの値を表す不変(immutable)のオブジェクトです。<br>
- * CellクラスからgetValue()で値を取得した際に渡されるのもこのクラスのオブジェクトです。
+ * CellクラスからgetValue()で値を取得した際に渡されるのもこのクラスのオブジェクトです。<br>
+ * 値の種類は record の種類で表します。種類が分かっている場合は<code>asNumber()</code>などで取り出せます。
+ * 空やエラーがあり得る場合は<code>switch</code>で取り出すと、種類の漏れをコンパイラが見つけられます。<br>
+ * 取り出し用のメソッドは種類の変換をしません(空を0にする、など)。種類が違えば例外を投げます。
  * @author yusuke nishikawa
  *
  */
 
 public sealed interface Value {
+
+	/**
+	 * 数値を返します。
+	 * @return 数値
+	 * @throws IllegalStateException 数値でない場合
+	 */
+	default BigDecimal asNumber() {
+		if (this instanceof Numeric(BigDecimal value)) {
+			return value;
+		}
+		throw new IllegalStateException("Not a number: " + this);
+	}
+
+	/**
+	 * 文字列を返します。
+	 * @return 文字列
+	 * @throws IllegalStateException 文字列でない場合
+	 */
+	default String asText() {
+		if (this instanceof Text(String value)) {
+			return value;
+		}
+		throw new IllegalStateException("Not a text: " + this);
+	}
+
+	/**
+	 * 論理値を返します。
+	 * @return 論理値
+	 * @throws IllegalStateException 論理値でない場合
+	 */
+	default boolean asBoolean() {
+		if (this instanceof Bool(Boolean value)) {
+			return value;
+		}
+		throw new IllegalStateException("Not a boolean: " + this);
+	}
+
+	/**
+	 * 日時を返します。日付の型は未決定です(DESIGN.md 4.1)。
+	 * @return 日時
+	 * @throws IllegalStateException 日時でない場合
+	 */
+	default java.util.Date asDate() {
+		if (this instanceof Date(java.util.Date value)) {
+			return value;
+		}
+		throw new IllegalStateException("Not a date: " + this);
+	}
+
+	/**
+	 * エラーの種類を返します。
+	 * @return エラーの種類
+	 * @throws IllegalStateException エラーでない場合
+	 */
+	default ErrorKind asErrorKind() {
+		if (this instanceof Error(ErrorKind kind)) {
+			return kind;
+		}
+		throw new IllegalStateException("Not an error: " + this);
+	}
 
 	/**
 	 * 空を表します。

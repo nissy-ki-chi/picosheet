@@ -22,11 +22,11 @@ import java.util.Date;
 
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.Element;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
 import com.nissy_ki_chi.picosheet.core.Cell.CellType;
-import com.nissy_ki_chi.picosheet.core.Element.ElementType;
+import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
 
 import junit.framework.TestCase;
 
@@ -131,10 +131,10 @@ public class CellTest extends TestCase {
 		assertEquals("=1+1", cell.getFormula());
 
 		cell.setValue("=1+1*");
-		assertEquals(Element.ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		assertEquals("=1+1*", cell.getFormula());
 		cell.setValue("=1+1-nonexistenceref");
-		assertEquals(Element.ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		assertEquals("=1+1-nonexistenceref", cell.getFormula());
 
 		cell.setNumberValue("123");
@@ -153,7 +153,7 @@ public class CellTest extends TestCase {
 
 	public void testGetDate() {
 		cell.setValue("2014/01/01 12:34:56.123");
-		assertEquals("2014/01/01 12:34:56.123", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().getDate()));
+		assertEquals("2014/01/01 12:34:56.123", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
 		cell.setValue("2014/01/01 12:34:56");
 		assertEquals("2014/01/01 12:34:56", cell.getValueString());
 		cell.setValue("2014/01/01 12:34");
@@ -169,10 +169,10 @@ public class CellTest extends TestCase {
 		cell.setValue("12:34");
 		assertEquals("1970/01/01 12:34:00", cell.getValueString());
 		cell.setValue("1953/01/01 22:32:42.456");
-		assertEquals("1953/01/01 22:32:42.456", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().getDate()));
+		assertEquals("1953/01/01 22:32:42.456", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
 
 		cell.setValue("2014-01-01 12:34:56.123");
-		assertEquals("2014-01-01 12:34:56.123", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(cell.getValue().getDate()));
+		assertEquals("2014-01-01 12:34:56.123", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
 		cell.setValue("2014-01-01 12:34:56");
 		assertEquals("2014/01/01 12:34:56", cell.getValueString());
 		cell.setValue("2014-01-01 12:34");
@@ -188,13 +188,13 @@ public class CellTest extends TestCase {
 		cell.setValue("12:34");
 		assertEquals("1970/01/01 12:34:00", cell.getValueString());
 		cell.setValue("1953-01-01 22:32:42.456");
-		assertEquals("1953-01-01 22:32:42.456", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(cell.getValue().getDate()));
+		assertEquals("1953-01-01 22:32:42.456", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
 
 	}
 
 	public void testGetValue() {
 		cell.setNumberValue("1234");
-		assertEquals(cell.getValue(), Element.newElement(ElementType.NUMBER, new BigDecimal("1234")));
+		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("1234")));
 	}
 
 	public void testGetValueString() {
@@ -208,17 +208,17 @@ public class CellTest extends TestCase {
 
 	public void testCompareEqual() {
 		cell.setNumberValue("1");
-		assertEquals(cell.getValue(), Element.newElement(ElementType.NUMBER, new BigDecimal("1")));
+		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("1")));
 		cell.setNumberValue("12345677890");
-		assertEquals(cell.getValue(), Element.newElement(ElementType.NUMBER, new BigDecimal("12345677890")));
+		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("12345677890")));
 		cell.setNumberValue("1234.56789");
-		assertEquals(cell.getValue(), Element.newElement(ElementType.NUMBER, new BigDecimal("1234.56789")));
+		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("1234.56789")));
 		cell.setStringValue("abcdefgABCDEFG");
-		assertEquals(cell.getValue(), Element.newElement(ElementType.STRING, "abcdefgABCDEFG"));
+		assertEquals(cell.getValue(), new Value.Text("abcdefgABCDEFG"));
 
 		sheet.addCell("emptyCell1");
 		try {
-			assertEquals(sheet.getCell("emptyCell1").getValue(), Element.newElement(ElementType.EMPTY));
+			assertEquals(sheet.getCell("emptyCell1").getValue(), new Value.Empty());
 		} catch (ReferenceNotFoundException e1) {
 			fail();
 		}
@@ -232,21 +232,21 @@ public class CellTest extends TestCase {
 
 	public void testSetNumberValue() {
 		cell.setNumberValue("10");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("10"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("10"));
 		cell.setNumberValue("100000000000");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("100000000000"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("100000000000"));
 		cell.setNumberValue("-10");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-10"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-10"));
 		cell.setNumberValue("-100000000000");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-100000000000"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-100000000000"));
 		cell.setNumberValue("0.1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("0.1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("0.1"));
 		cell.setNumberValue("-0.1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-0.1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-0.1"));
 		cell.setNumberValue("0.000000000001");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("0.000000000001"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("0.000000000001"));
 		cell.setNumberValue("-0.000000000001");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-0.000000000001"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-0.000000000001"));
 	}
 
 	public void testSetNumberValue2() {
@@ -270,18 +270,18 @@ public class CellTest extends TestCase {
 	}
 	public void testSetStringValue() {
 		cell.setStringValue("abcde");
-		assertEquals(cell.getValue().getString(), "abcde");
+		assertEquals(cell.getValue().asText(), "abcde");
 	}
 
 	public void testSetBooleanValue() {
 		cell.setBooleanValue(true);
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
-		assertEquals("BOOLEAN:true", cell.getValue().toString());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
+		assertEquals("true", cell.getValueString());
 		cell.setBooleanValue(false);
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
-		assertEquals("BOOLEAN:false", cell.getValue().toString());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
+		assertEquals("false", cell.getValueString());
 
 	}
 
@@ -289,10 +289,10 @@ public class CellTest extends TestCase {
 		Date date1 = new Date();
 		Date date2 = new Date(date1.getTime());
 		cell.setDateValue(date1);
-		assertEquals(ElementType.DATE, cell.getValue().getType());
-		assertEquals(date1, cell.getValue().getDate());
-		assertEquals(date2, cell.getValue().getDate());
-		assertEquals("DATE:" + new SimpleDateFormat("yyyy/MM/dd HH:mm:ss").format(date1), cell.getValue().toString());
+		assertTrue(cell.getValue() instanceof Value.Date);
+		assertEquals(date1, cell.getValue().asDate());
+		assertEquals(date2, cell.getValue().asDate());
+		assertEquals(new SimpleDateFormat("yyyy/MM/dd HH:mm:ss").format(date1), cell.getValueString());
 
 	}
 
@@ -343,34 +343,34 @@ public class CellTest extends TestCase {
 
 		c1.setValue("=1+2");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.NUMBER, c1.getValue().getType());
+		assertTrue(c1.getValue() instanceof Value.Numeric);
 		c1.setValue("=0+0");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.NUMBER, c1.getValue().getType());
+		assertTrue(c1.getValue() instanceof Value.Numeric);
 		c1.setValue("=1+*/1");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.ERROR, c1.getValue().getType());
-		assertEquals(Element.ErrorType.INVALID_FORMULA, c1.getValue().getErrorType());
+		assertTrue(c1.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, c1.getValue().asErrorKind());
 		c1.setValue("=1+1+");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.ERROR, c1.getValue().getType());
-		assertEquals(Element.ErrorType.INVALID_FORMULA, c1.getValue().getErrorType());
+		assertTrue(c1.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, c1.getValue().asErrorKind());
 		c1.setValue("=1+1(");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.ERROR, c1.getValue().getType());
-		assertEquals(Element.ErrorType.INVALID_FORMULA, c1.getValue().getErrorType());
+		assertTrue(c1.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, c1.getValue().asErrorKind());
 
 		c1.setValue("=c1+1");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.ERROR, c1.getValue().getType());
-		assertEquals(Element.ErrorType.CIRCULAR_REFERENCE, c1.getValue().getErrorType());
+		assertTrue(c1.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.CIRCULAR_REFERENCE, c1.getValue().asErrorKind());
 		c1.setValue("=c2+1");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.NUMBER, c1.getValue().getType());
+		assertTrue(c1.getValue() instanceof Value.Numeric);
 		c1.setValue("=nonexistenceCell+1");
 		assertEquals(CellType.FORMULA, c1.getCellType());
-		assertEquals(Element.ElementType.ERROR, c1.getValue().getType());
-		assertEquals(Element.ErrorType.INVALID_REFERENCES, c1.getValue().getErrorType());
+		assertTrue(c1.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_REFERENCE, c1.getValue().asErrorKind());
 
 		c1.setValue("abcde");
 		assertEquals(CellType.STRING, c1.getCellType());

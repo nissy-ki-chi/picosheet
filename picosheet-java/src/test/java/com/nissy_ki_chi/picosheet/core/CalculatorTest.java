@@ -19,8 +19,8 @@ package com.nissy_ki_chi.picosheet.core;
 import java.math.BigDecimal;
 
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
-import com.nissy_ki_chi.picosheet.core.Element.ElementType;
-import com.nissy_ki_chi.picosheet.core.Element.ErrorType;
+import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
 
 import junit.framework.TestCase;
 
@@ -44,13 +44,13 @@ public class CalculatorTest extends TestCase {
 
 	private static void assertNumber(long expected, Cell cell) {
 		assertEquals(CellStatus.CALCULATED, cell.getStatus());
-		assertEquals(0, BigDecimal.valueOf(expected).compareTo(cell.getValue().getNumber()));
+		assertEquals(0, BigDecimal.valueOf(expected).compareTo(cell.getValue().asNumber()));
 	}
 
 	private static void assertCircular(Cell cell) {
 		assertEquals(CellStatus.ERROR, cell.getStatus());
-		assertEquals(ElementType.ERROR, cell.getValueType());
-		assertEquals(ErrorType.CIRCULAR_REFERENCE, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.CIRCULAR_REFERENCE, cell.getValue().asErrorKind());
 	}
 
 	/**

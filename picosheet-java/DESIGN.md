@@ -435,7 +435,7 @@ while (!stack.isEmpty()) {
 
 1. セルが `Formula` を持ち、`Evaluator` で計算する（この段階）。
 2. 再計算を 3.8 の形（Kahn の順・`NotYetCalculated`・自分で持つスタック）にする（2026-12-06 済み。3.10）。
-3. セルの値を `Element` から `Value` にする。
+3. セルの値を `Element` から `Value` にする（2026-12-06 済み。3.11）。
 4. 古い `function` パッケージ・`Function`・`FunctionFactory`・`BuiltinFunctionsConstants`・RPN のコードを消す（その前に日付の型 4.1 を決める）。
 
 **この段階で決めたこと**
@@ -471,6 +471,25 @@ while (!stack.isEmpty()) {
 - **循環しているセルの見つけ方**：`CircularReferenceFound` を受けたら、スタックの上から、読まれた「計算中」のセルまでの間にある「計算中」のセルを循環参照のエラーにする。範囲を読んで一緒に積んだだけでまだ計算を始めていないセルは「計算必要」なので含まれない。エラーにしたセルは、上に出てきたときに計算済みとして取り除く。
 - **グループの変更で参照しているセルを、まとめて1回で計算する**：`Group` と `Sheet` の `recalcReferencingCell` は、今までセルごとに再計算を呼んでいた。
 - **やり直しの回数を数える**：`Calculator.retryCount()`（パッケージの中だけ）。循環のないブックでやり直しが0回になることを `CalculatorTest` で確かめる（3.8 の注意）。
+
+### 3.11 セルの値を `Value` にする段階（2026-12-06）
+3.9 の段階 3 です。`Cell.getValue()` が `Value` を返すようにし、`Calculator` の中の `Element` との変換（`ElementValues`）をなくします。古い `function` パッケージと `FormulaParser` の RPN のコードは `Element` を使ったまま残し、段階 4 で消します。日付は 4.1 を決めるまで、今の仮の `Value.Date(java.util.Date)` のままにします。
+
+**この段階で決めたこと**
+- **`Value` に、変換をしない取り出し用のメソッドを足す**：`asNumber()`・`asText()`・`asBoolean()`・`asDate()`・`asErrorKind()`。種類が違えば例外を投げ、空や論理値を数値にするなどの変換はしない。
+  - **理由**：種類が分かっている場面（テストや、自分で値を入れたセル）では、`switch` で取り出すより短く読みやすい（`Optional.orElseThrow()` と同じ考え方）。record なので `switch` やパターンマッチもそのまま使える。空やエラーがあり得る場面では `switch` を使えば、コンパイラが場合の漏れを見つける。
+  - 2.1 の問題（`getNumber()` が空・論理値・日付でも値を返す）は、変換をしないので起きない。変換の決まりは演算子と関数で違う（`TRUE+1` は 2 だが、`SUM` は範囲の中の論理値を無視する）ので、`Evaluator` と関数の側だけに置く。
+- **`Cell.getValueType()` をなくす**：値の種類は `getValue()` の `instanceof` や `switch` で見る。種類を表す enum を別に持つと、record の種類と二重になる。
+- **エラーの値の文字列は `ErrorKind` の名前を `#` と `!` で囲んだ形**（`"#DIVIDE_BY_ZERO!"`、`"#CIRCULAR_REFERENCE!"` など）。`Cell.getValueString()` がこれを返す。
+  - **理由**：先頭の `#` でエラーのセルだと分かる。Excel にない種類（`CIRCULAR_REFERENCE`・`INVALID_FORMULA`）も同じ形で書け、Excel の表記（`"#DIV/0!"`）と対応させる表が要らない。エラーの種類そのものは `ErrorKind` で Excel と対応しているので、1.2 の方針は守れる。表示する文字列まで Excel と同じにする必要はないと判断した。
+- **日時の書式は、段階 4 まで `Element` のものを使う**：`Cell` が日時の文字列を読み書きするときの書式（`Element.DEFAULT_DATETIME_FORMAT`、`READABLE_DATETIME_FORMATS`）は、日付の型（4.1）と一緒に決め直す。
+- **`Value.Date` には、渡された日時をそのまま持たせる**：`Element` は、デフォルトのタイムゾーンでずらしたミリ秒を持っていた。`Value.Date` ではずらさない。`Evaluator` は日付を計算しない（3.9）ので、結果は変わらない。
+
+**テストで変えたこと**
+- 値の種類は `getValue().getType()` ではなく `instanceof` で確かめる。取り出しは `asNumber()` などにした。
+- 空のセルを `getNumber()` で 0 として確かめていたところは、`Value.Empty` であることを確かめるようにした。`Element.getNumber()` が空を 0 に変換していたため。
+- 数値のセルを `getString()` で文字列として確かめていたところは、`asNumber()` で確かめるようにした。
+- 正しい式の値がエラーでないことを `assertNotSame(cell.getValue(), ElementType.ERROR)` で確かめていた（値と種類を比べていたので、何も確かめていなかった）。これを `assertFalse(cell.getValue() instanceof Value.Error)` にした。
 
 ---
 

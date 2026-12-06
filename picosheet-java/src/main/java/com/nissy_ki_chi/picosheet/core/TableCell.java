@@ -33,7 +33,7 @@ public class TableCell extends Cell {
 
 		// メンバに値をセット
 		this._formula = null;
-		this._value = emptyElement;
+		this._value = EMPTY_VALUE;
 	}
 	
 	@Override

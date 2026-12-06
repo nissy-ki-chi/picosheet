@@ -23,8 +23,8 @@ package com.nissy_ki_chi.picosheet.core;
  * セルの種類には空、数値、文字列、日時、式があります。種類の情報は<code>getCellType()</code>で得ることができます。<br>
  * セルの状態には計算必要、計算中、計算済み、エラーがあります。状態の情報は<code>getCellStatus()</code>で得ることができます。<br>
  *
- * セルの値は保持しているデータの種類や式の計算結果によって変化しますが、<code>getValue()</code>で得ることができるのはElement型オブジェクトです。
- * Element型オブジェクトはセルの値を表す汎用のデータ型です。<br>
+ * セルの値は保持しているデータの種類や式の計算結果によって変化しますが、<code>getValue()</code>で得ることができるのはValue型オブジェクトです。
+ * Value型オブジェクトはセルの値を表す不変のデータ型です。<br>
  *
  * セルは必ずいずれかのシートに属します。アプリケーションがセルオブジェクトを単体で作成することはできず、Sheetクラスの
  * <code>addCell()</code>メソッドによって作成します。
@@ -85,7 +85,7 @@ public class PlainCell extends Cell implements Comparable<Cell> {
 		this._name = cellName;
 		this._label = EMPTY_LABEL;
 		this._formula = null;
-		this._value = emptyElement;
+		this._value = EMPTY_VALUE;
 		this._sheet = sheet;
 	}
 

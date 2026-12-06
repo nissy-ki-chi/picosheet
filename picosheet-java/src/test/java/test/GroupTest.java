@@ -25,8 +25,8 @@ import com.nissy_ki_chi.picosheet.core.Group;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
-import com.nissy_ki_chi.picosheet.core.Element.ElementType;
-import com.nissy_ki_chi.picosheet.core.Element.ErrorType;
+import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
 
 import junit.framework.TestCase;
 
@@ -111,9 +111,9 @@ public class GroupTest extends TestCase {
 
 		cell.setFormula("SUM(1,2,3)");
 		cell.setFormula("SUM(hogeGroup@)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(123+456));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(123+456));
 		cell.setFormula("SUM(hogeGroup@, cell1, 1)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(123+456+123+1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(123+456+123+1));
 
 	}
 	public void testFunctionWithGroup2() throws IllegalStateException, ReferenceNotFoundException {
@@ -133,7 +133,7 @@ public class GroupTest extends TestCase {
 		}
 
 		sheet.addCell("calc1").setFormula("SUM(three@)");
-		assertEquals(sheet.getCell("calc1").getValue().getNumber(), new BigDecimal(1+2+3+4+5+6));
+		assertEquals(sheet.getCell("calc1").getValue().asNumber(), new BigDecimal(1+2+3+4+5+6));
 	}
 
 
@@ -151,8 +151,8 @@ public class GroupTest extends TestCase {
 		// group1@に含まれるセルaに、group1@を使った式をセット
 		a.setFormula("SUM(group1@)");
 		assertTrue((a.getStatus() == CellStatus.ERROR) &&
-				(a.getValueType() == ElementType.ERROR) &&
-				(a.getValue().getErrorType() == ErrorType.CIRCULAR_REFERENCE) );
+				(a.getValue() instanceof Value.Error) &&
+				(a.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE) );
 
 	}
 
@@ -176,11 +176,11 @@ public class GroupTest extends TestCase {
 		group2.addCell(w);
 		// d,wともに循環参照エラー
 		assertTrue((w.getStatus() == CellStatus.ERROR) &&
-				(w.getValueType() == ElementType.ERROR) &&
-				(w.getValue().getErrorType() == ErrorType.CIRCULAR_REFERENCE) );
+				(w.getValue() instanceof Value.Error) &&
+				(w.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE) );
 		assertTrue((d.getStatus() == CellStatus.ERROR) &&
-				(d.getValueType() == ElementType.ERROR) &&
-				(d.getValue().getErrorType() == ErrorType.CIRCULAR_REFERENCE) );
+				(d.getValue() instanceof Value.Error) &&
+				(d.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE) );
 		
 	}
 
@@ -190,17 +190,17 @@ public class GroupTest extends TestCase {
 			.addCell(sheet.addCell("cell1").setNumberValue("10"))
 			.addCell(sheet.addCell("cell2").setNumberValue("20"));
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(sheet.getCell("calcCell").getValue().getNumber(), new BigDecimal("33"));
+		assertEquals(sheet.getCell("calcCell").getValue().asNumber(), new BigDecimal("33"));
 
 		sheet.getCell("cell1").setNumberValue("11");
-		assertEquals(sheet.getCell("calcCell").getValue().getNumber(), new BigDecimal("34"));
+		assertEquals(sheet.getCell("calcCell").getValue().asNumber(), new BigDecimal("34"));
 
 		sheet.addCell("calcCell2").setFormula("10+calcCell+100");
-		assertEquals(sheet.getCell("calcCell2").getValue().getNumber(), new BigDecimal("144"));
+		assertEquals(sheet.getCell("calcCell2").getValue().asNumber(), new BigDecimal("144"));
 
 		sheet.getCell("cell1").setNumberValue("12");
-		assertEquals(sheet.getCell("calcCell").getValue().getNumber(), new BigDecimal("35"));
-		assertEquals(sheet.getCell("calcCell2").getValue().getNumber(), new BigDecimal("145"));
+		assertEquals(sheet.getCell("calcCell").getValue().asNumber(), new BigDecimal("35"));
+		assertEquals(sheet.getCell("calcCell2").getValue().asNumber(), new BigDecimal("145"));
 
 	}
 
@@ -211,10 +211,10 @@ public class GroupTest extends TestCase {
 		.addCell(sheet.addCell("cell1").setNumberValue("10"))
 		.addCell(sheet.addCell("cell2").setNumberValue("20"));
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(sheet.getCell("calcCell").getValue().getNumber(), new BigDecimal("33"));
+		assertEquals(sheet.getCell("calcCell").getValue().asNumber(), new BigDecimal("33"));
 
 		group1.addCell(sheet.addCell("cell3").setNumberValue("30"));
-		assertEquals(new BigDecimal("63"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("63"), sheet.getCell("calcCell").getValue().asNumber());
 	}
 
 	public void testMemberRemove() throws IllegalStateException, ReferenceNotFoundException {
@@ -224,12 +224,12 @@ public class GroupTest extends TestCase {
 		.addCell(sheet.addCell("cell2").setNumberValue("20"))
 		.addCell(sheet.addCell("cell3").setNumberValue("30"));
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(sheet.getCell("calcCell").getValue().getNumber(), new BigDecimal("63"));
+		assertEquals(sheet.getCell("calcCell").getValue().asNumber(), new BigDecimal("63"));
 
 		group1.removeCell("cell1");
-		assertEquals(new BigDecimal("53"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("53"), sheet.getCell("calcCell").getValue().asNumber());
 		group1.removeCell(sheet.getCell("cell2"));
-		assertEquals(new BigDecimal("33"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("33"), sheet.getCell("calcCell").getValue().asNumber());
 
 	}
 
@@ -239,12 +239,12 @@ public class GroupTest extends TestCase {
 		.addCell(sheet.addCell("cell1").setNumberValue("10"))
 		.addCell(sheet.addCell("cell2").setNumberValue("20"));
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(new BigDecimal("33"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("33"), sheet.getCell("calcCell").getValue().asNumber());
 
 		group1.removeCell("cell1");
-		assertEquals(new BigDecimal("23"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("23"), sheet.getCell("calcCell").getValue().asNumber());
 		group1.removeCell(sheet.getCell("cell2"));
-		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().asNumber());
 
 	}
 
@@ -252,24 +252,24 @@ public class GroupTest extends TestCase {
 		// グループのメンバが空の状態から最初の1個が追加された場合、そのグループを参照しているセルの内容は再計算されなければならない
 		Group group1 = sheet.addGroup("group1@");
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().asNumber());
 
 		sheet.getGroup("group1@").addCell(sheet.addCell("cell1").setNumberValue("10"));
-		assertEquals(new BigDecimal("13"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("13"), sheet.getCell("calcCell").getValue().asNumber());
 
 	}
 
 	public void testMemberLastOneToEmpty() throws IllegalStateException, ReferenceNotFoundException {
 		// グループのメンバが最初の1個から空になった場合でも、そのグループを参照しているセルの内容は再計算されなければならない
 		sheet.addGroup("group1@").addCell(sheet.addCell("cell1").setNumberValue("10"));
-		assertEquals(new BigDecimal("0"), sheet.addCell("calcCell").getValue().getNumber());
+		assertTrue(sheet.addCell("calcCell").getValue() instanceof Value.Empty);
 
 		Cell calcCell = sheet.getCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(new BigDecimal("13"), sheet.addCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("13"), sheet.addCell("calcCell").getValue().asNumber());
 		sheet.getGroup("group1@").removeCell("cell1");
-		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().asNumber());
 		// ちなみに、グループのメンバからはずされたセルは元のまま存在していなければならない
-		assertEquals(new BigDecimal("10"), sheet.getCell("cell1").getValue().getNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("cell1").getValue().asNumber());
 	}
 
 
@@ -277,8 +277,8 @@ public class GroupTest extends TestCase {
 		// グループが存在しない場合、そのグループを参照しているセルは参照エラーの状態になる
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
 		assertEquals(CellStatus.ERROR, calcCell.getStatus());
-		assertEquals(ElementType.ERROR, calcCell.getValueType());
-		assertEquals(ErrorType.INVALID_REFERENCES, calcCell.getValue().getErrorType());
+		assertTrue(calcCell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_REFERENCE, calcCell.getValue().asErrorKind());
 
 	}
 
@@ -286,11 +286,11 @@ public class GroupTest extends TestCase {
 		// グループが追加された場合、そのグループを参照しているセルは参照エラーの状態から正常になる
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
 		assertEquals(CellStatus.ERROR, calcCell.getStatus());
-		assertEquals(ElementType.ERROR, calcCell.getValueType());
-		assertEquals(ErrorType.INVALID_REFERENCES, calcCell.getValue().getErrorType());
+		assertTrue(calcCell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_REFERENCE, calcCell.getValue().asErrorKind());
 
 		sheet.addGroup("group1@");
-		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().asNumber());
 	}
 
 
@@ -298,11 +298,11 @@ public class GroupTest extends TestCase {
 		// グループが削除された場合、そのグループを参照しているセルは正常から参照エラーになる
 		Group group1 = sheet.addGroup("group1@");
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(sheet.getCell("calcCell").getValue().getNumber(), new BigDecimal("3"));
+		assertEquals(sheet.getCell("calcCell").getValue().asNumber(), new BigDecimal("3"));
 
 		sheet.deleteGroup(group1);
-		assertEquals(ElementType.ERROR, calcCell.getValueType());
-		assertEquals(ErrorType.INVALID_REFERENCES, calcCell.getValue().getErrorType());
+		assertTrue(calcCell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_REFERENCE, calcCell.getValue().asErrorKind());
 	}
 
 	public void testAddAnothorCellToError() {

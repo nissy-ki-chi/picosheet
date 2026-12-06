@@ -123,7 +123,7 @@ Table table;
 		table.getCell(1, 1).setNumberValue("1");
 		table.getCell(1, 2).setNumberValue("2");
 		range.getCell(1, 1).setFormula("R1C1+R1C2");
-		assertEquals(new BigDecimal(3), range.getCell(1, 1).getValue().getNumber());
+		assertEquals(new BigDecimal(3), range.getCell(1, 1).getValue().asNumber());
 		
 		
 	}

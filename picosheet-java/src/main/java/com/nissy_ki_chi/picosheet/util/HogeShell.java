@@ -17,7 +17,7 @@
 package com.nissy_ki_chi.picosheet.util;
 
 import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.Element;
+import com.nissy_ki_chi.picosheet.core.Value;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
@@ -58,7 +58,7 @@ public class HogeShell {
 	}
 
 
-	public Element getCellValue(String cellName) throws ReferenceNotFoundException {
+	public Value getCellValue(String cellName) throws ReferenceNotFoundException {
 		return _sheet.getCell(cellName).getValue();
 	}
 

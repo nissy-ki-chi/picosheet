@@ -22,7 +22,7 @@ import java.math.RoundingMode;
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.ConcurrentBookWrapper;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
-import com.nissy_ki_chi.picosheet.core.Element.ElementType;
+import com.nissy_ki_chi.picosheet.core.Value;
 
 import junit.framework.TestCase;
 
@@ -92,9 +92,9 @@ public class ConcurrentBookWrapperTest extends TestCase {
 		cbw.setCellValue("cell1", "abc");
 		cbw.setCellValue("newSheet2!cell1", "xyz");
 
-		assertEquals("xyz", cbw.getCellValue("newSheet2!cell1").getString());
-		assertEquals("abc", cbw.getCellValue("cell1").getString());
-		assertEquals("abc", cbw.getCellValue("Sheet1!cell1").getString());
+		assertEquals("xyz", cbw.getCellValue("newSheet2!cell1").asText());
+		assertEquals("abc", cbw.getCellValue("cell1").asText());
+		assertEquals("abc", cbw.getCellValue("Sheet1!cell1").asText());
 	}
 
 	public void testGetCellValue() {
@@ -102,12 +102,12 @@ public class ConcurrentBookWrapperTest extends TestCase {
 		cbw.setCellValue("cell1", "abc");
 		cbw.setCellValue("SheetA!cell1", "SheetA's abc");
 		cbw.setCellValue("SheetB!cell1", "SheetB's abc");
-		assertEquals("abc", cbw.getCellValue("cell1").getString());
-		assertEquals("abc", cbw.getCellValue("Sheet1!cell1").getString());
-		assertEquals("SheetA's abc", cbw.getCellValue("SheetA!cell1").getString());
-		assertEquals("SheetB's abc", cbw.getCellValue("SheetB!cell1").getString());
+		assertEquals("abc", cbw.getCellValue("cell1").asText());
+		assertEquals("abc", cbw.getCellValue("Sheet1!cell1").asText());
+		assertEquals("SheetA's abc", cbw.getCellValue("SheetA!cell1").asText());
+		assertEquals("SheetB's abc", cbw.getCellValue("SheetB!cell1").asText());
 		try {
-			assertEquals("abc", cbw.getCellValue("SheetX!cell1").getString());
+			assertEquals("abc", cbw.getCellValue("SheetX!cell1").asText());
 		} catch (ReferenceNotFoundException e) {
 			// OK
 			return;
@@ -119,9 +119,9 @@ public class ConcurrentBookWrapperTest extends TestCase {
 		ConcurrentBookWrapper cbw = new ConcurrentBookWrapper(new Book("concurrentTestBook"));
 		cbw.addCell("newBlankCell");
 		cbw.addCell("Sheet2!newBlankCell");
-		assertEquals(ElementType.EMPTY, cbw.getCellValue("newBlankCell").getType());
-		assertEquals(ElementType.EMPTY, cbw.getCellValue("Sheet1!newBlankCell").getType());
-		assertEquals(ElementType.EMPTY, cbw.getCellValue("Sheet2!newBlankCell").getType());
+		assertTrue(cbw.getCellValue("newBlankCell") instanceof Value.Empty);
+		assertTrue(cbw.getCellValue("Sheet1!newBlankCell") instanceof Value.Empty);
+		assertTrue(cbw.getCellValue("Sheet2!newBlankCell") instanceof Value.Empty);
 	}
 
 	public void testDeleteCell() {
@@ -141,10 +141,10 @@ public class ConcurrentBookWrapperTest extends TestCase {
 		ConcurrentBookWrapper cbw = new ConcurrentBookWrapper(new Book("concurrentTestBook"));
 		cbw.setCellValue("cell1", "abc");
 		cbw.renameCell("cell1", "renamedCell1");
-		assertEquals("abc", cbw.getCellValue("renamedCell1").getString());
+		assertEquals("abc", cbw.getCellValue("renamedCell1").asText());
 
 		cbw.renameCell("Sheet1!renamedCell1", "re_renamedCell1");
-		assertEquals("abc", cbw.getCellValue("re_renamedCell1").getString());
+		assertEquals("abc", cbw.getCellValue("re_renamedCell1").asText());
 
 		try {
 			cbw.renameCell("Sheet1!re_renamedCell1", "Sheet2!superCell1");
@@ -160,9 +160,9 @@ public class ConcurrentBookWrapperTest extends TestCase {
 		cbw.setMathContext("Sheet1", new MathContext(10, RoundingMode.CEILING));
 		cbw.addCell("Sheet1!cell1");
 		cbw.setCellValue("Sheet1!cell1", "=10/3");
-		assertEquals("3.333333334", cbw.getCellValue("Sheet1!cell1").getNumber().toString());
+		assertEquals("3.333333334", cbw.getCellValue("Sheet1!cell1").asNumber().toString());
 		cbw.setMathContext("Sheet1", new MathContext(11, RoundingMode.CEILING));
-		assertEquals("3.3333333334", cbw.getCellValue("Sheet1!cell1").getNumber().toString());
+		assertEquals("3.3333333334", cbw.getCellValue("Sheet1!cell1").asNumber().toString());
 	}
 	
 	public void testgetCellFormula() {

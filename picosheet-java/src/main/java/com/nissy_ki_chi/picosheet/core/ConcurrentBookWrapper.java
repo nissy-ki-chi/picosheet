@@ -324,12 +324,12 @@ public class ConcurrentBookWrapper {
 	 * シート名の指定がなく、セル名のみが渡された場合はこのメソッドが呼ばれた時点のデフォルトシートに対してセルの値を
 	 * 取得しようとします。<br>
 	 * このメソッドは読み込みロックを使用しているため、複数のスレッドから同時に実行することができます。
-	 * 返されるElementオブジェクトは不変(immutable)のオブジェクトであるため、複数のスレッドがこれを同時に取得しても
+	 * 返されるValueオブジェクトは不変(immutable)のオブジェクトであるため、複数のスレッドがこれを同時に取得しても
 	 * 問題ありません。
 	 * @param cellName 値を取得するセル名
 	 * @return セルの値
 	 */
-	public Element getCellValue(String cellName) {
+	public Value getCellValue(String cellName) {
 		try {
 			_readLock.lock();
 			return _book.getResolver().getCell(cellName).getValue();
@@ -357,7 +357,7 @@ public class ConcurrentBookWrapper {
 	}
 
 	/**
-	 * セルを追加します。セル値には空を意味するElementType.EMPTYがセットされます。<br>
+	 * セルを追加します。セル値には空の値(Value.Empty)がセットされます。<br>
 	 * セル名が シート名!セル名 の形式で渡された場合、指定されたシートの指定されたセルに対して値をセットします。
 	 * セル名のみが渡された場合、このメソッドが呼ばれた時点のデフォルトシートの指定されたセルに対して値をセットします。
 	 * @param cellName 追加するセル名

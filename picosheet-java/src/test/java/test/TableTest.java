@@ -28,8 +28,8 @@ import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
 import com.nissy_ki_chi.picosheet.core.Table;
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
-import com.nissy_ki_chi.picosheet.core.Element.ElementType;
-import com.nissy_ki_chi.picosheet.core.Element.ErrorType;
+import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
 
 import junit.framework.TestCase;
 
@@ -122,13 +122,13 @@ public class TableTest extends TestCase {
 		// 同じ名前のテーブルを作成しようとした場合、既存のテーブルが返されること
 		Table alreadyTable = sheet.addTable("alreadyCreated#", 3, 4);
 		sheet.getCell("alreadyCreated#R1C1").setNumberValue("123");
-		assertEquals(new BigDecimal("123"), sheet.getCell("alreadyCreated#R1C1").getValue().getNumber());
+		assertEquals(new BigDecimal("123"), sheet.getCell("alreadyCreated#R1C1").getValue().asNumber());
 		assertEquals(3, alreadyTable.getRowSize());
 		assertEquals(4, alreadyTable.getColSize());
 
 		Table renew_alreadyTable = sheet.addTable("alreadyCreated#", 10, 10);
 		assertSame(alreadyTable, renew_alreadyTable);
-		assertEquals(new BigDecimal("123"), sheet.getCell("alreadyCreated#R1C1").getValue().getNumber());
+		assertEquals(new BigDecimal("123"), sheet.getCell("alreadyCreated#R1C1").getValue().asNumber());
 		assertEquals(3, renew_alreadyTable.getRowSize());
 		assertEquals(4, renew_alreadyTable.getColSize());
 	}
@@ -200,13 +200,13 @@ public class TableTest extends TestCase {
 		// テーブルに行を挿入できること
 		table.getCell(1, 1).setNumberValue("10");
 		table.insertRow(1);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(2, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R2C1").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(2, 1).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R2C1").getValue().asNumber());
 		table.insertRow(1);
-		assertEquals(new BigDecimal("10"), table.getCell(3, 1).getValue().getNumber());
+		assertEquals(new BigDecimal("10"), table.getCell(3, 1).getValue().asNumber());
 		table.insertRow(5);
-		assertEquals(new BigDecimal("10"), table.getCell(3, 1).getValue().getNumber());
+		assertEquals(new BigDecimal("10"), table.getCell(3, 1).getValue().asNumber());
 	}
 
 	public void testInsertRow2() {
@@ -240,17 +240,17 @@ public class TableTest extends TestCase {
 		// テーブルに行を挿入できること
 		table.getCell(1, 1).setNumberValue("10");
 		table.insertRow(1, 1);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(2, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R2C1").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(2, 1).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R2C1").getValue().asNumber());
 		table.insertRow(1, 10);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(12, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R12C1").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(12, 1).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R12C1").getValue().asNumber());
 		table.insertRow(5, 3);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(15, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R15C1").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(15, 1).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R15C1").getValue().asNumber());
 	}
 
 	public void testInsertRow5() {
@@ -281,13 +281,13 @@ public class TableTest extends TestCase {
 		// テーブルに列を挿入できること
 		table.getCell(1, 1).setNumberValue("10");
 		table.insertColumn(1);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(1, 2).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C2").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(1, 2).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C2").getValue().asNumber());
 		table.insertColumn(1);
-		assertEquals(new BigDecimal("10"), table.getCell(1, 3).getValue().getNumber());
+		assertEquals(new BigDecimal("10"), table.getCell(1, 3).getValue().asNumber());
 		table.insertColumn(5);
-		assertEquals(new BigDecimal("10"), table.getCell(1, 3).getValue().getNumber());
+		assertEquals(new BigDecimal("10"), table.getCell(1, 3).getValue().asNumber());
 	}
 
 
@@ -320,17 +320,17 @@ public class TableTest extends TestCase {
 		// テーブルに列を挿入できること
 		table.getCell(1, 1).setNumberValue("10");
 		table.insertColumn(1, 1);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(1, 2).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C2").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(1, 2).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C2").getValue().asNumber());
 		table.insertColumn(1, 10);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(1, 12).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C12").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(1, 12).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C12").getValue().asNumber());
 		table.insertColumn(5, 4);
-		assertEquals(new BigDecimal("0"), table.getCell(1, 1).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), table.getCell(1, 16).getValue().getNumber());
-		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C16").getValue().getNumber());
+		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
+		assertEquals(new BigDecimal("10"), table.getCell(1, 16).getValue().asNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("myTable#R1C16").getValue().asNumber());
 	}
 
 	public void testInsertColumn5() {
@@ -412,10 +412,10 @@ public class TableTest extends TestCase {
 		sheet.getCell("myTable#R1C2").setNumberValue("20");
 
 		sheet.getCell("myTable#R1C3").setFormula("myTable#R1C1+myTable#R1C2");
-		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
 		sheet.getCell("myTable#R1C3").setFormula("1 + myTable#R1C1 + myTable#R1C2 + 2");
-		assertEquals(new BigDecimal("33"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("33"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
 	}
 
@@ -425,12 +425,12 @@ public class TableTest extends TestCase {
 		Cell r1c2 = sheet.getCell("myTable#R1C2").setNumberValue("20");
 
 		sheet.getCell("myTable#R1C3").setFormula("myTable#R1C1+myTable#R1C2");
-		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
 		r1c1.setNumberValue("11");
-		assertEquals(new BigDecimal("31"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("31"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 		r1c2.setNumberValue("22");
-		assertEquals(new BigDecimal("33"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("33"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 	}
 
 
@@ -440,16 +440,16 @@ public class TableTest extends TestCase {
 		Cell r1c2 = sheet.getCell("myTable#R1C2").setNumberValue("20");
 
 		sheet.getCell("myTable#R1C3").setFormula("SUM(myTable#R1C1,myTable#R1C2)");
-		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
 		Cell r2c5 = sheet.getCell("myTable#R2C5").setNumberValue("100");
 		sheet.getCell("myTable#R1C3").setFormula("SUM(myTable#R1C1,myTable#R1C2, myTable#R2C5)");
-		assertEquals(new BigDecimal("130"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("130"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
 		r1c1.setNumberValue("11");
 		r1c2.setNumberValue("21");
 		r2c5.setNumberValue("101");
-		assertEquals(new BigDecimal("133"), sheet.getCell("myTable#R1C3").getValue().getNumber());
+		assertEquals(new BigDecimal("133"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
 	}
 
@@ -463,18 +463,18 @@ public class TableTest extends TestCase {
 		}
 
 		Cell calcCell = sheet.addCell("calcCell");
-		assertEquals(new BigDecimal("150"), calcCell.setFormula("SUM(myTable#)").getValue().getNumber());
-		assertEquals(new BigDecimal("150"), calcCell.setFormula("SUM(myTable#R1C1:RxCx)").getValue().getNumber());
+		assertEquals(new BigDecimal("150"), calcCell.setFormula("SUM(myTable#)").getValue().asNumber());
+		assertEquals(new BigDecimal("150"), calcCell.setFormula("SUM(myTable#R1C1:RxCx)").getValue().asNumber());
 
-		assertEquals(new BigDecimal("10"), calcCell.setFormula("SUM(myTable#R1Cx)").getValue().getNumber());
-		assertEquals(new BigDecimal("15"), calcCell.setFormula("SUM(myTable#RxC1)").getValue().getNumber());
+		assertEquals(new BigDecimal("10"), calcCell.setFormula("SUM(myTable#R1Cx)").getValue().asNumber());
+		assertEquals(new BigDecimal("15"), calcCell.setFormula("SUM(myTable#RxC1)").getValue().asNumber());
 
-		assertEquals(new BigDecimal("1"), calcCell.setFormula("SUM(myTable#R1C1)").getValue().getNumber());
-		assertEquals(new BigDecimal("1"), calcCell.setFormula("SUM(myTable#R2C2)").getValue().getNumber());
-		assertEquals(new BigDecimal("1"), calcCell.setFormula("SUM(myTable#R9C4)").getValue().getNumber());
+		assertEquals(new BigDecimal("1"), calcCell.setFormula("SUM(myTable#R1C1)").getValue().asNumber());
+		assertEquals(new BigDecimal("1"), calcCell.setFormula("SUM(myTable#R2C2)").getValue().asNumber());
+		assertEquals(new BigDecimal("1"), calcCell.setFormula("SUM(myTable#R9C4)").getValue().asNumber());
 
-		assertEquals(new BigDecimal("20"), calcCell.setFormula("SUM(myTable#R1C1:R2C10)").getValue().getNumber());
-		assertEquals(new BigDecimal("9"), calcCell.setFormula("SUM(myTable#R6C6:R8C8)").getValue().getNumber());
+		assertEquals(new BigDecimal("20"), calcCell.setFormula("SUM(myTable#R1C1:R2C10)").getValue().asNumber());
+		assertEquals(new BigDecimal("9"), calcCell.setFormula("SUM(myTable#R6C6:R8C8)").getValue().asNumber());
 
 	}
 
@@ -623,41 +623,41 @@ public class TableTest extends TestCase {
 
 		Cell sumTotal = sheet.addCell("sumTotal").setFormula("SUM(myTable#)");
 		Cell sumRange1 = sheet.addCell("sumRange1").setFormula("SUM(myTable#R1C1:RxC1)");
-		assertEquals(new BigDecimal("150"), sumTotal.getValue().getNumber());
-		assertEquals(new BigDecimal("15"), sumRange1.getValue().getNumber());
+		assertEquals(new BigDecimal("150"), sumTotal.getValue().asNumber());
+		assertEquals(new BigDecimal("15"), sumRange1.getValue().asNumber());
 
 		table.getCell(1, 1).setNumberValue("10");
-		assertEquals(new BigDecimal("24"), sumRange1.getValue().getNumber());
+		assertEquals(new BigDecimal("24"), sumRange1.getValue().asNumber());
 
 		table.getCell(1, 4).setNumberValue("10");
-		assertEquals(new BigDecimal("24"), sumRange1.getValue().getNumber());
+		assertEquals(new BigDecimal("24"), sumRange1.getValue().asNumber());
 
 		table.getCell(4, 1).setNumberValue("10");
-		assertEquals(new BigDecimal("177"), sumTotal.getValue().getNumber());
-		assertEquals(new BigDecimal("33"), sumRange1.getValue().getNumber());
+		assertEquals(new BigDecimal("177"), sumTotal.getValue().asNumber());
+		assertEquals(new BigDecimal("33"), sumRange1.getValue().asNumber());
 
 		Cell sumRange2 = sheet.addCell("sumRange2").setFormula("SUM(myTable#R6C1:R10Cx)");
-		assertEquals(new BigDecimal("50"), sumRange2.getValue().getNumber());
+		assertEquals(new BigDecimal("50"), sumRange2.getValue().asNumber());
 
 		table.getCell(6, 1).setNumberValue("10");
-		assertEquals(new BigDecimal("186"), sumTotal.getValue().getNumber());
-		assertEquals(new BigDecimal("42"), sumRange1.getValue().getNumber());
-		assertEquals(new BigDecimal("59"), sumRange2.getValue().getNumber());
+		assertEquals(new BigDecimal("186"), sumTotal.getValue().asNumber());
+		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
+		assertEquals(new BigDecimal("59"), sumRange2.getValue().asNumber());
 
 		table.getCell(7, 9).setNumberValue("10");
-		assertEquals(new BigDecimal("195"), sumTotal.getValue().getNumber());
-		assertEquals(new BigDecimal("42"), sumRange1.getValue().getNumber());
-		assertEquals(new BigDecimal("68"), sumRange2.getValue().getNumber());
+		assertEquals(new BigDecimal("195"), sumTotal.getValue().asNumber());
+		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
+		assertEquals(new BigDecimal("68"), sumRange2.getValue().asNumber());
 
 		Cell anotherCell = sheet.addCell("anotherCell").setNumberValue("100");
 		table.getCell(7, 10).setFormula("anotherCell / 2");
-		assertEquals(new BigDecimal("244"), sumTotal.getValue().getNumber());
-		assertEquals(new BigDecimal("42"), sumRange1.getValue().getNumber());
-		assertEquals(new BigDecimal("117"), sumRange2.getValue().getNumber());
+		assertEquals(new BigDecimal("244"), sumTotal.getValue().asNumber());
+		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
+		assertEquals(new BigDecimal("117"), sumRange2.getValue().asNumber());
 		anotherCell.setNumberValue("200");
-		assertEquals(new BigDecimal("294"), sumTotal.getValue().getNumber());
-		assertEquals(new BigDecimal("42"), sumRange1.getValue().getNumber());
-		assertEquals(new BigDecimal("167"), sumRange2.getValue().getNumber());
+		assertEquals(new BigDecimal("294"), sumTotal.getValue().asNumber());
+		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
+		assertEquals(new BigDecimal("167"), sumRange2.getValue().asNumber());
 
 	}
 
@@ -677,8 +677,8 @@ public class TableTest extends TestCase {
 		
 		Cell t1r1c2 = sheet.getCell("circular2#R1C2").setFormula("SUM(circular1#)");
 		assertTrue((t1r1c2.getStatus() == CellStatus.ERROR) &&
-				(t1r1c2.getValueType() == ElementType.ERROR) &&
-				(t1r1c2.getValue().getErrorType() == ErrorType.CIRCULAR_REFERENCE));
+				(t1r1c2.getValue() instanceof Value.Error) &&
+				(t1r1c2.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE));
 		
 	}
 	
@@ -697,11 +697,11 @@ public class TableTest extends TestCase {
 		
 		Cell t2r1c1 = sheet.getCell("circular2#R1C1").setFormula("SUM(circular1#)");
 		assertTrue((t2r1c1.getStatus() == CellStatus.ERROR) &&
-				(t2r1c1.getValueType() == ElementType.ERROR) &&
-				(t2r1c1.getValue().getErrorType() == ErrorType.CIRCULAR_REFERENCE));
+				(t2r1c1.getValue() instanceof Value.Error) &&
+				(t2r1c1.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE));
 		
 		assertTrue((t1r1c1.getStatus() == CellStatus.ERROR) &&
-				(t1r1c1.getValueType() == ElementType.ERROR) &&
-				(t1r1c1.getValue().getErrorType() == ErrorType.CIRCULAR_REFERENCE));
+				(t1r1c1.getValue() instanceof Value.Error) &&
+				(t1r1c1.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE));
 	}
 }

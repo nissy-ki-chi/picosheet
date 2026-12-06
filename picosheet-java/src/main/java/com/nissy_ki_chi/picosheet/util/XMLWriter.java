@@ -179,7 +179,7 @@ public class XMLWriter {
 		switch (cell.getCellType()) {
 		case BOOLEAN:
 			cellType = "bool";
-			cellValue = cell.getValue().getBoolean().toString();
+			cellValue = String.valueOf(cell.getValue().asBoolean());
 			break;
 		case EMPTY:
 			cellType = "empty";
@@ -187,15 +187,15 @@ public class XMLWriter {
 			break;
 		case NUMBER:
 			cellType = "num";
-			cellValue = cell.getValue().getNumber().toString();
+			cellValue = cell.getValue().asNumber().toString();
 			break;
 		case STRING:
 			cellType = "str";
-			cellValue = cell.getValue().getString();
+			cellValue = cell.getValue().asText();
 			break;
 		case DATE:
 			cellType = "date";
-			cellValue = DATE_FORMAT.format(cell.getValue().getDate());
+			cellValue = DATE_FORMAT.format(cell.getValue().asDate());
 			break;
 		case FORMULA:
 			cellType = "formula";

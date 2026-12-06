@@ -17,6 +17,7 @@
 package test;
 
 
+import java.math.BigDecimal;
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.ElasticBookWrapper;
 import com.nissy_ki_chi.picosheet.core.ElasticCellWrapper;
@@ -39,7 +40,7 @@ public class ElasticBookWrapperTest extends TestCase{
 		ElasticSheetWrapper esw = ebw.addSheet("ElasSheet1");
 		ElasticCellWrapper ecw = esw.addCell("ElasticCell");
 		ecw.setValue("12345");
-		assertEquals("12345", ecw.getValue().getString());
+		assertEquals(new BigDecimal("12345"), ecw.getValue().asNumber());
 	}
 
 

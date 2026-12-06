@@ -25,7 +25,8 @@ import java.util.Map;
 
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.Element;
+import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
 
@@ -260,24 +261,24 @@ public class SheetTest extends TestCase {
 
 		// セル名が変更された場合、それを参照しているセルの結果も変わらなければならない
 		assertEquals(Cell.CellStatus.CALCULATED, c2.getStatus());
-		assertEquals(new BigDecimal("101"), c2.getValue().getNumber());
+		assertEquals(new BigDecimal("101"), c2.getValue().asNumber());
 		assertEquals(Cell.CellStatus.ERROR, c3.getStatus());
-		assertEquals(Element.ElementType.ERROR, c3.getValue().getType());
-		assertEquals(Element.ErrorType.INVALID_REFERENCES, c3.getValue().getErrorType());
+		assertTrue(c3.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_REFERENCE, c3.getValue().asErrorKind());
 
 		sheet.renameCell("c1", "c10");
 		assertEquals(Cell.CellStatus.ERROR, c2.getStatus());
-		assertEquals(Element.ElementType.ERROR, c2.getValue().getType());
-		assertEquals(Element.ErrorType.INVALID_REFERENCES, c2.getValue().getErrorType());
+		assertTrue(c2.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_REFERENCE, c2.getValue().asErrorKind());
 		assertEquals(Cell.CellStatus.CALCULATED, c3.getStatus());
-		assertEquals(new BigDecimal("1001"), c3.getValue().getNumber());
+		assertEquals(new BigDecimal("1001"), c3.getValue().asNumber());
 
 		sheet.renameCell("c10", "c1");
 		assertEquals(Cell.CellStatus.CALCULATED, c2.getStatus());
-		assertEquals(new BigDecimal("101"), c2.getValue().getNumber());
+		assertEquals(new BigDecimal("101"), c2.getValue().asNumber());
 		assertEquals(Cell.CellStatus.ERROR, c3.getStatus());
-		assertEquals(Element.ElementType.ERROR, c3.getValue().getType());
-		assertEquals(Element.ErrorType.INVALID_REFERENCES, c3.getValue().getErrorType());
+		assertTrue(c3.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_REFERENCE, c3.getValue().asErrorKind());
 
 	}
 

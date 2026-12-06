@@ -283,7 +283,7 @@ class Calculator {
 				Formula.Parsed parsed = (Formula.Parsed) cell.formula();
 				Evaluator evaluator = new Evaluator(cell.getSheet().getMathContext(), new CellLookup(cell), _book.getFunctions());
 				Value result = evaluator.evaluate(parsed.expr());
-				cell.setValue(ElementValues.toElement(result));
+				cell.setValue(result);
 				cell.setStatus(result instanceof Value.Error ? CellStatus.ERROR : CellStatus.CALCULATED);
 				stack.pop();
 			} catch (NotYetCalculated e) {
@@ -297,7 +297,7 @@ class Calculator {
 				// (エラーにしたセルは、上に出てきたときに計算済みとして取り除かれる)
 				for (Cell stacked : stack) {
 					if (stacked.getStatus() == CellStatus.UNDER_CALCULATION) {
-						stacked.setValue(ElementValues.toElement(CIRCULAR_REFERENCE));
+						stacked.setValue(CIRCULAR_REFERENCE);
 						stacked.setStatus(CellStatus.ERROR);
 					}
 					if (stacked == e.cell) {
@@ -401,7 +401,7 @@ class Calculator {
 			if (isPending(referCell)) {
 				throw new NotYetCalculated(List.of(referCell));
 			}
-			return ElementValues.toValue(referCell.getValue());
+			return referCell.getValue();
 		}
 
 		/**
@@ -420,7 +420,7 @@ class Calculator {
 			}
 			List<Value> values = new ArrayList<>(cells.size());
 			for (Cell cell : cells) {
-				values.add(ElementValues.toValue(cell.getValue()));
+				values.add(cell.getValue());
 			}
 			return values;
 		}

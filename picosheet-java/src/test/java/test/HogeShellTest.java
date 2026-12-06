@@ -18,7 +18,7 @@ package test;
 
 import java.math.BigDecimal;
 
-import com.nissy_ki_chi.picosheet.core.Element;
+import com.nissy_ki_chi.picosheet.core.Value;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
 import com.nissy_ki_chi.picosheet.core.Cell.CellType;
@@ -47,7 +47,7 @@ public class HogeShellTest extends TestCase {
 		String[] textArray = "n	hoge	1".split("\n");
 		hogeShell.setCellFromText(textArray);
 		try {
-			Element elem = hogeShell.getCellValue("hoge");
+			Value elem = hogeShell.getCellValue("hoge");
 		} catch (ReferenceNotFoundException e) {
 			fail();
 		}
@@ -83,8 +83,8 @@ public class HogeShellTest extends TestCase {
 		hogeShell.setCellFromText(textArray);
 
 		try {
-			Element elem = hogeShell.getCellValue("plusit");
-			assertEquals(elem.getNumber(), new BigDecimal(1+10));
+			Value elem = hogeShell.getCellValue("plusit");
+			assertEquals(elem.asNumber(), new BigDecimal(1+10));
 		} catch (ReferenceNotFoundException e) {
 			fail();
 		}
@@ -102,8 +102,8 @@ public class HogeShellTest extends TestCase {
 		hogeShell.setCellFromText(textArray);
 
 		try {
-			Element elem = hogeShell.getCellValue("A6");
-			assertEquals(elem.getNumber(), new BigDecimal(15));
+			Value elem = hogeShell.getCellValue("A6");
+			assertEquals(elem.asNumber(), new BigDecimal(15));
 		} catch (ReferenceNotFoundException e) {
 			fail();
 		}

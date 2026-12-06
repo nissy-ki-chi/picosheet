@@ -16,6 +16,7 @@
  */
 package test;
 
+import java.math.BigDecimal;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.FileInputStream;
@@ -127,16 +128,16 @@ public class SimpleWriterTest extends TestCase {
 			
 			assertEquals(new MathContext(12,RoundingMode.CEILING), cbr.getMathContext("sheet1"));
 			
-			assertEquals("abcde", cbr.getCellValue("sheet1!cell1").getString());
+			assertEquals("abcde", cbr.getCellValue("sheet1!cell1").asText());
 			assertEquals("ラベルには日本語なども使用可能!?/ <>_+-*/^\"", cbr.getCellLabel("sheet1!cell1"));
-			assertEquals("123", cbr.getCellValue("sheet1!cell2").getString());
+			assertEquals(new BigDecimal("123"), cbr.getCellValue("sheet1!cell2").asNumber());
 			assertEquals("=cell2*3.14", cbr.getCellFormula("sheet1!cell3"));
-			assertEquals("string\nwith\nreturn", cbr.getCellValue("sheet1!cell4").getString());
+			assertEquals("string\nwith\nreturn", cbr.getCellValue("sheet1!cell4").asText());
 			
-			assertEquals("123", cbr.getCellValue("sheet1!newTable1#R1C1").getString());
-			assertEquals("11111", cbr.getCellValue("sheet1!newTable2#R1C2").getString());
-			assertEquals("22222", cbr.getCellValue("sheet1!newTable3#R2C1").getString());
-			assertEquals("33333", cbr.getCellValue("sheet1!newTable4#R10C3").getString());
+			assertEquals(new BigDecimal("123"), cbr.getCellValue("sheet1!newTable1#R1C1").asNumber());
+			assertEquals(new BigDecimal("11111"), cbr.getCellValue("sheet1!newTable2#R1C2").asNumber());
+			assertEquals(new BigDecimal("22222"), cbr.getCellValue("sheet1!newTable3#R2C1").asNumber());
+			assertEquals(new BigDecimal("33333"), cbr.getCellValue("sheet1!newTable4#R10C3").asNumber());
 			
 			
 		} finally {

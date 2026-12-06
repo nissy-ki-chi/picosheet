@@ -76,7 +76,7 @@ public class HogeCacheShell {
 	public BigDecimal getNumber(String key) {
 		_readWriteLock.readLock().lock();
 		try {
-			return _sheet.getCell(key).getValue().getNumber();
+			return _sheet.getCell(key).getValue().asNumber();
 		} catch (ReferenceNotFoundException e) {
 			return null;
 		} finally {

@@ -227,7 +227,7 @@ public class BookTest extends TestCase {
 		this.book.getFunctions().register("double", FunctionSpec.of(ParameterKind.VALUE),
 				(args, context) -> new Value.Numeric(((Value.Numeric) ((Argument.Single) args.get(0)).value()).value().multiply(new BigDecimal(2))));
 		Cell cell = this.book.addSheet("functions").addCell("cell").setFormula("DOUBLE(21)");
-		assertEquals(new BigDecimal(42), cell.getValue().getNumber());
+		assertEquals(new BigDecimal(42), cell.getValue().asNumber());
 	}
 
 

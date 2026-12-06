@@ -65,11 +65,11 @@ public class TextLoaderTest extends TestCase {
 			fail();
 		}
 
-		assertEquals("123.456", book.getResolver().getCell("cell1").getValue().getNumber().toString());
-		assertEquals("2233444", book.getResolver().getCell("cell2").getValue().getNumber().toString());
-		assertEquals("2233567.456", book.getResolver().getCell("cell3").getValue().getNumber().toString());
-		assertEquals("123.999", book.getResolver().getCell("myTable#R1C1").getValue().getNumber().toString());
-		assertEquals("999.9999", book.getResolver().getCell("myTable#R10C10").getValue().getNumber().toString());
+		assertEquals("123.456", book.getResolver().getCell("cell1").getValue().asNumber().toString());
+		assertEquals("2233444", book.getResolver().getCell("cell2").getValue().asNumber().toString());
+		assertEquals("2233567.456", book.getResolver().getCell("cell3").getValue().asNumber().toString());
+		assertEquals("123.999", book.getResolver().getCell("myTable#R1C1").getValue().asNumber().toString());
+		assertEquals("999.9999", book.getResolver().getCell("myTable#R10C10").getValue().asNumber().toString());
 	}
 
 
@@ -99,7 +99,7 @@ public class TextLoaderTest extends TestCase {
 		TextLoader pl2 = new TextLoader(book);
 		pl2.load(new BufferedReader(new StringReader(nextLoad)));
 
-		assertEquals("12345", book.getResolver().getCell("fuga").getValue().getNumber().toString());
+		assertEquals("12345", book.getResolver().getCell("fuga").getValue().asNumber().toString());
 	}
 
 }

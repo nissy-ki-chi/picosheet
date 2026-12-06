@@ -153,13 +153,13 @@ public class SimpleWriter {
 			sb.append(cell.getFormula());
 			break;
 		case NUMBER:
-			sb.append(cell.getValue().getNumber().toString());
+			sb.append(cell.getValue().asNumber().toString());
 			break;
 		case STRING:
-			sb.append(cell.getValue().getString());
+			sb.append(cell.getValue().asText());
 			break;
 		case BOOLEAN:
-			sb.append(cell.getValue().getString());
+			sb.append(cell.getValue().asBoolean());
 			break;
 		case EMPTY:
 			sb.append("");

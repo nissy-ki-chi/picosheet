@@ -28,6 +28,7 @@ import com.nissy_ki_chi.picosheet.core.Element;
 import com.nissy_ki_chi.picosheet.core.Function;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Resolver;
+import com.nissy_ki_chi.picosheet.core.Value;
 import com.nissy_ki_chi.picosheet.core.Element.ElementType;
 import com.nissy_ki_chi.picosheet.core.Element.ErrorType;
 
@@ -64,9 +65,14 @@ public class SUM extends Function {
 						collection = resolver.getCellsFromTable(getTableReference(elem));
 					}
 					for (Cell cell: collection) {
-						if (cell.getValueType() == ElementType.NUMBER ||
-								cell.getValueType() == ElementType.BOOLEAN) {
-							result = result.add(cell.getValue().getNumber());
+						// 古い関数は段階 4 で消す(DESIGN.md 3.9)。それまで今の動き(論理値は 1 か 0)を保つ
+						BigDecimal number = switch (cell.getValue()) {
+							case Value.Numeric(BigDecimal n) -> n;
+							case Value.Bool(Boolean bool) -> bool ? BigDecimal.ONE : BigDecimal.ZERO;
+							default -> null;
+						};
+						if (number != null) {
+							result = result.add(number);
 						}
 					}
 				}

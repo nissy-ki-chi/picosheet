@@ -20,10 +20,7 @@ import java.math.BigDecimal;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
-import java.util.TimeZone;
 import java.util.regex.Pattern;
-
-import com.nissy_ki_chi.picosheet.core.Element.ElementType;
 
 
 /**
@@ -33,8 +30,8 @@ import com.nissy_ki_chi.picosheet.core.Element.ElementType;
  * セルの種類には空、数値、文字列、日時、式があります。種類の情報は<code>getCellType()</code>で得ることができます。<br>
  * セルの状態には計算必要、計算中、計算済み、エラーがあります。状態の情報は<code>getCellStatus()</code>で得ることができます。<br>
  *
- * セルの値は保持しているデータの種類や式の計算結果によって変化しますが、<code>getValue()</code>で得ることができるのはElement型オブジェクトです。
- * Element型オブジェクトはセルの値を表す汎用のデータ型です。<br>
+ * セルの値は保持しているデータの種類や式の計算結果によって変化しますが、<code>getValue()</code>で得ることができるのはValue型オブジェクトです。
+ * Value型オブジェクトはセルの値を表す不変のデータ型です。<br>
  *
  * セルは必ずいずれかのシートに属します。アプリケーションがセルオブジェクトを単体で作成することはできず、Sheetクラスの
  * <code>addCell()</code>メソッドによって作成します。
@@ -44,15 +41,10 @@ import com.nissy_ki_chi.picosheet.core.Element.ElementType;
  */
 public abstract class Cell implements Comparable<Cell> {
 
-	static {
-		// 空のセル値のため、空のエレメントを作成
-		emptyElement = Element.newElement(ElementType.EMPTY);
-	}
-
 	/**
-	 * 空を表すエレメント
+	 * 空の値。空のセルはすべてこのインスタンスを指す(DESIGN.md 2.4)
 	 */
-	protected static Element emptyElement;
+	protected static final Value EMPTY_VALUE = new Value.Empty();
 
 	protected static final String EMPTY_LABEL = "";
 
@@ -121,7 +113,7 @@ public abstract class Cell implements Comparable<Cell> {
 	/**
 	 * このセルの値
 	 */
-	protected Element _value;
+	protected Value _value;
 
 	/**
 	 * セル名のパターン文字列
@@ -208,33 +200,15 @@ public abstract class Cell implements Comparable<Cell> {
 	 * @return セルの値の文字列表現
 	 */
 	public String getValueString() {
-		switch(_value.getType()) {
-		case EMPTY:
-			return "";
-		case BOOLEAN:
-			return _value.getBoolean().toString();
-		case DATE:
-			return Element.DEFAULT_DATETIME_FORMAT.format(
-					new Date(_value.getNumber().longValue() - TimeZone.getDefault().getRawOffset()));
-		case ERROR:
-			return _value.toString();
-		case NUMBER:
-			return _value.getNumber().toString();
-		case STRING:
-			return _value.getString();
-		default:
-			assert false: "unexpected value type: " + _value.toString();
-		return "";
-		}
-	}
-
-	/**
-	 * このセルの値のタイプを返します
-	 *
-	 * @return このセルの、現在の値のタイプ
-	 */
-	public ElementType getValueType() {
-		return this._value.getType();
+		return switch (_value) {
+			case Value.Empty empty -> "";
+			case Value.Bool(Boolean bool) -> bool.toString();
+			case Value.Date(Date date) -> Element.DEFAULT_DATETIME_FORMAT.format(date);
+			// エラーの種類の名前を # と ! で囲む(DESIGN.md 3.11)
+			case Value.Error(Value.ErrorKind kind) -> "#" + kind.name() + "!";
+			case Value.Numeric(BigDecimal number) -> number.toString();
+			case Value.Text(String text) -> text;
+		};
 	}
 
 	/**
@@ -251,7 +225,7 @@ public abstract class Cell implements Comparable<Cell> {
 	 *
 	 * @return セルの値
 	 */
-	public Element getValue() {
+	public Value getValue() {
 		return _value;
 	}
 
@@ -295,7 +269,7 @@ public abstract class Cell implements Comparable<Cell> {
 	 * @param value
 	 *            セルの値
 	 */
-	void setValue(Element value) {
+	void setValue(Value value) {
 		this._value = value;
 	}
 
@@ -308,7 +282,7 @@ public abstract class Cell implements Comparable<Cell> {
 	public Cell setValue(String value) {
 
 		if (value == null || value.equals("")) {
-			setValue(Cell.emptyElement);
+			setValue(EMPTY_VALUE);
 		} else if (isNumString(value)) {
 			setNumberValue(value);
 		} else if (isFormulaString(value)){
@@ -435,7 +409,7 @@ public abstract class Cell implements Comparable<Cell> {
 		removeReferenceFromResolver();
 
 		// 値をセット
-		this._value = Element.newElement(ElementType.NUMBER, new BigDecimal(numString, getSheet().getMathContext()));
+		this._value = new Value.Numeric(new BigDecimal(numString, getSheet().getMathContext()));
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
 
@@ -460,7 +434,7 @@ public abstract class Cell implements Comparable<Cell> {
 		removeReferenceFromResolver();
 
 		// 値をセット
-		this._value = Element.newElement(ElementType.STRING,string);
+		this._value = new Value.Text(string);
 
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
@@ -484,7 +458,7 @@ public abstract class Cell implements Comparable<Cell> {
 		removeReferenceFromResolver();
 
 		// 値をセット
-		this._value = Element.newElement(ElementType.BOOLEAN, bool);
+		this._value = new Value.Bool(bool);
 
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
@@ -506,9 +480,8 @@ public abstract class Cell implements Comparable<Cell> {
 		// このセルが行っていたセル参照をすべて削除
 		removeReferenceFromResolver();
 
-		// 値をセット  内部では日時をすべてGMTとして扱うためデフォルトタイムゾーンを利用して調整する
-		this._value = Element.newElement(
-				ElementType.DATE, date.getTime() + TimeZone.getDefault().getRawOffset());
+		// 値をセット(日付の型は未決定。DESIGN.md 4.1)
+		this._value = new Value.Date(date);
 
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
@@ -543,7 +516,7 @@ public abstract class Cell implements Comparable<Cell> {
 		if (this._formula instanceof Formula.Invalid) {
 			// 解析できなかった場合、エラーにする
 			this._status = CellStatus.ERROR;
-			this._value = Element.newElement(ElementType.ERROR, Element.ErrorType.INVALID_FORMULA);
+			this._value = new Value.Error(Value.ErrorKind.INVALID_FORMULA);
 			getSheet().addErrorCell(this);
 			getCalculator().recalcReferencingCells(this);
 			return this;
@@ -577,7 +550,7 @@ public abstract class Cell implements Comparable<Cell> {
 	public Cell setEmptyValue() {
 		// セルのタイプを空にセット
 		this._cellType = CellType.EMPTY;
-		setValue(emptyElement);
+		setValue(EMPTY_VALUE);
 		return this;
 	}
 

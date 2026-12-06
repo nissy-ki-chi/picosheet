@@ -23,14 +23,13 @@ import java.text.SimpleDateFormat;
 
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.Element;
 import com.nissy_ki_chi.picosheet.core.FormulaException;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
 import com.nissy_ki_chi.picosheet.core.Table;
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
-import com.nissy_ki_chi.picosheet.core.Element.ElementType;
-import com.nissy_ki_chi.picosheet.core.Element.ErrorType;
+import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
 
 import junit.framework.TestCase;
 
@@ -60,163 +59,163 @@ public class CalculationTest extends TestCase {
 
 		// 正しい式…値のタイプはErrorではない
 		cell.setFormula("1");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1.234");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 		cell.setFormula(".00000001");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 		cell.setFormula(" 1   +   2    ");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1*+2");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1/-2");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+(2*3)+4");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+(2*(3+4))*5");
-		assertNotSame(cell.getValue(), ElementType.ERROR);
+		assertFalse(cell.getValue() instanceof Value.Error);
 
 		// 不正な式…値のタイプはError、エラーのタイプはINVALID_FORMULA
 		cell.setFormula("1 2");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1.1 2.2");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula(".1 .2");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 
 		cell.setFormula("1+*2");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+/2");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1**2");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+2,");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("(1+1");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+1)");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+1(");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula(")1+1");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 
 		cell.setFormula("1たす1");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1plus1)");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 
 		cell.setFormula("+");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("-");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("*");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("/");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("^");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("++");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("--");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("**");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("//");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 
 		cell.setFormula("1+");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1-");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1*");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1/");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+1+");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+1-");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+1*");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 		cell.setFormula("1+1/");
-		assertEquals(cell.getValue().getType(), ElementType.ERROR);
-		assertEquals(cell.getValue().getErrorType(), ErrorType.INVALID_FORMULA);
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(cell.getValue().asErrorKind(), ErrorKind.INVALID_FORMULA);
 
 	}
 
 	public void testBadFormula2() {
 		// 括弧の中に値や式が無い、空の状態の場合はエラーとなること
 		cell.setFormula("()+3");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setFormula("()-3");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setFormula("()*3");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setFormula("()/3");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setFormula("()/3");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 	}
 
 	public void testBadFormula3() {
 		// 式の末尾に不正な文字が付いている場合はエラーとなること
 		cell.setFormula("1+1!");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+1$");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+1@");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+1..");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+1\\");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+1,");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 		cell.setFormula("1+1'");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Error);
 
 	}
 
 	public void testBadFormula4() {
 		// 式の中の数値のフォーマットが不正の場合エラーとなること(例外のスローではない)
 		cell.setFormula("1..1");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 
 	}
 
@@ -226,311 +225,311 @@ public class CalculationTest extends TestCase {
 		sheet.getCell("targetCell").setFormula("1");
 
 		cell.setFormula("1+1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(1+1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(1+1));
 		cell.setFormula("1-1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(1-1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(1-1));
 		cell.setFormula("1*1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(1*1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(1*1));
 		cell.setFormula("1/1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(1/1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(1/1));
 
 		cell.setFormula("(2+3)*2");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal((2+3)*2));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal((2+3)*2));
 		cell.setFormula("(1+(2+3))*2");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal((1.0+(2.0+3.0))*2.0));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal((1.0+(2.0+3.0))*2.0));
 		cell.setFormula("3-2-1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(3-2-1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(3-2-1));
 		cell.setFormula("4-5-3-4-5-1-6-4-5-1-2-3-4");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(4-5-3-4-5-1-6-4-5-1-2-3-4));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(4-5-3-4-5-1-6-4-5-1-2-3-4));
 		cell.setFormula("+2+4");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(+2+4));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(+2+4));
 		cell.setFormula("+2+4-4+5+3-4-2-9+4+4+4");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(+2+4-4+5+3-4-2-9+4+4+4));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(+2+4-4+5+3-4-2-9+4+4+4));
 		cell.setFormula("-1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(-1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(-1));
 		cell.setFormula("-(1+1)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(-(1+1)));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(-(1+1)));
 		cell.setFormula("-4--1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(-4-(-1)));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(-4-(-1)));
 		cell.setFormula("-4--1-2");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(-4-(-1)-2));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(-4-(-1)-2));
 		cell.setFormula("-4--1-2-3-4-2--4--5");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(-4-(-1)-2-3-4-2-(-4)-(-5)));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(-4-(-1)-2-3-4-2-(-4)-(-5)));
 		cell.setFormula("-4--1-2-3-4-2--4------4++++---++--4");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(-4-(-1)-2-3-4-2-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(-4-(-1)-2-3-4-2-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
 		cell.setFormula("-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
 
 		cell.setFormula("4+--4--1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(4+-(-4)-(-1)));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(4+-(-4)-(-1)));
 		cell.setFormula("+2+4-4+5+3-4-2-9+4+4++4+--4--1-2-3-4-2--4------4++++---++--4");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(+2+4-4+5+3-4-2-9+4+4+(+4)+-(-4)-(-1)-2-3-4-2-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(+2+4-4+5+3-4-2-9+4+4+(+4)+-(-4)-(-1)-2-3-4-2-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
 		cell.setFormula("+2+4-4+5+3-4-2-9+4+4+(+4)+-(-4)-(-1)-2-3-4-2-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(+2+4-4+5+3-4-2-9+4+4+(+4)+-(-4)-(-1)-2-3-4-2-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(+2+4-4+5+3-4-2-9+4+4+(+4)+-(-4)-(-1)-2-3-4-2-(-4)-(-(-(-(-(-4)))))+(+(+(+(-(-(-(+(+(-(-4))))))))))));
 		cell.setFormula("(1+2*3)*(4/2+3)-(9-8-6-(-1))");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal((1+2*3)*(4/2+3)-(9-8-6-(-1))));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal((1+2*3)*(4/2+3)-(9-8-6-(-1))));
 
 		cell.setFormula("-1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-1"));
 		cell.setFormula("--1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("1"));
 		cell.setFormula("---1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-1"));
 		cell.setFormula("+1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("1"));
 		cell.setFormula("-+1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-1"));
 		cell.setFormula("--++-+-+1");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("1"));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("1"));
 
 
 	}
 
 	public void testCalculation2() {
 		cell.setFormula("1.1+2.2");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("1.1").add(new BigDecimal("2.2")));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("1.1").add(new BigDecimal("2.2")));
 		cell.setFormula("-1.1+2.2");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-1.1").add(new BigDecimal("2.2")));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-1.1").add(new BigDecimal("2.2")));
 		cell.setFormula("-1.1+-2.2");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-1.1").add(new BigDecimal("-2.2")));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-1.1").add(new BigDecimal("-2.2")));
 		cell.setFormula("-1.1+(-2.2)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-1.1").add(new BigDecimal("-2.2")));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-1.1").add(new BigDecimal("-2.2")));
 		cell.setFormula("-(1.1)+(-2.2)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("-1").multiply(new BigDecimal("1.1")).add(new BigDecimal("-2.2")));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("-1").multiply(new BigDecimal("1.1")).add(new BigDecimal("-2.2")));
 
 		MathContext mc = sheet.getMathContext();
 
 		cell.setFormula("1.1/6.6");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("1.1").divide(new BigDecimal("6.6"), mc));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("1.1").divide(new BigDecimal("6.6"), mc));
 
 		cell.setFormula("1.1+(2.2+3.3)*(4.4-5.5)/6.6");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("2.2").add(new BigDecimal("3.3")).multiply(new BigDecimal("4.4").subtract(new BigDecimal("5.5"))).divide(new BigDecimal("6.6"), mc).add(new BigDecimal("1.1")));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("2.2").add(new BigDecimal("3.3")).multiply(new BigDecimal("4.4").subtract(new BigDecimal("5.5"))).divide(new BigDecimal("6.6"), mc).add(new BigDecimal("1.1")));
 
 	}
 
 	public void testCalculation3() {
 		cell.setFormula("1/0");
-		assertEquals(cell.getValue(), Element.newElement(ElementType.ERROR, ErrorType.DIVIDE_BY_ZERO));
+		assertEquals(cell.getValue(), new Value.Error(ErrorKind.DIVIDE_BY_ZERO));
 
 	}
 
 	public void testCalculation4() {
 		cell.setBooleanValue(true);
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setBooleanValue(false);
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 
 		cell.setFormula("true=true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("true=true=true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("true=false");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("true=false=true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 
 		cell.setFormula("1=1");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("SUM(1,2,3)=6");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		// 比較は左から順に計算する(DESIGN.md 3.4)。(1=1)=1 は TRUE=1 で、論理値と数値は等しくない
 		cell.setFormula("1=1=1");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("1=2=3");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("SUM(1,2,3)=6=(10-4)");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("1=1=true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("1+1/2=1.5");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("-1+(-1)/2=-1.5");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("(1=1)=true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 
 		Cell cell1 = sheet.addCell("cell1").setNumberValue("1");
 		Cell cell2 = sheet.addCell("cell2").setNumberValue("1");
 		Cell compareCell = sheet.addCell("compare").setFormula("cell1=cell2");
-		assertEquals(ElementType.BOOLEAN, compareCell.getValue().getType());
-		assertEquals(new Boolean(true), compareCell.getValue().getBoolean());
+		assertTrue(compareCell.getValue() instanceof Value.Bool);
+		assertTrue(compareCell.getValue().asBoolean());
 		cell1.setNumberValue("2");
-		assertEquals(ElementType.BOOLEAN, compareCell.getValue().getType());
-		assertEquals(new Boolean(false), compareCell.getValue().getBoolean());
+		assertTrue(compareCell.getValue() instanceof Value.Bool);
+		assertFalse(compareCell.getValue().asBoolean());
 		cell1.setNumberValue("-1");
-		assertEquals(ElementType.BOOLEAN, compareCell.getValue().getType());
-		assertEquals(new Boolean(false), compareCell.getValue().getBoolean());
+		assertTrue(compareCell.getValue() instanceof Value.Bool);
+		assertFalse(compareCell.getValue().asBoolean());
 		cell1.setBooleanValue(true);
-		assertEquals(ElementType.BOOLEAN, compareCell.getValue().getType());
-		assertEquals(new Boolean(false), compareCell.getValue().getBoolean());
+		assertTrue(compareCell.getValue() instanceof Value.Bool);
+		assertFalse(compareCell.getValue().asBoolean());
 		cell1.setBooleanValue(false);
-		assertEquals(ElementType.BOOLEAN, compareCell.getValue().getType());
-		assertEquals(new Boolean(false), compareCell.getValue().getBoolean());
+		assertTrue(compareCell.getValue() instanceof Value.Bool);
+		assertFalse(compareCell.getValue().asBoolean());
 		cell1.setStringValue("abcde");
-		assertEquals(ElementType.BOOLEAN, compareCell.getValue().getType());
-		assertEquals(new Boolean(false), compareCell.getValue().getBoolean());
+		assertTrue(compareCell.getValue() instanceof Value.Bool);
+		assertFalse(compareCell.getValue().asBoolean());
 		cell1.setNumberValue("1");
 		cell2.setNumberValue("2");
 		compareCell.setFormula("SUM(cell1, cell2) = 3");
-		assertEquals(ElementType.BOOLEAN, compareCell.getValue().getType());
-		assertEquals(new Boolean(true), compareCell.getValue().getBoolean());
+		assertTrue(compareCell.getValue() instanceof Value.Bool);
+		assertTrue(compareCell.getValue().asBoolean());
 	}
 
 	public void testCalculation5() {
 		cell.setFormula("1<>2");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("1<2");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("1<=2");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("1>2");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("1>=2");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 
 		cell.setFormula("-2<>-1");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("-2<-1");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("-2<=-1");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("-2>-1");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("-2>=-1");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 
 		cell.setFormula("1+1<>2+2");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("1/1.234<2/2.345");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("1*2<=2*2");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("SUM(1,2,3)>SUM(2,3,4)");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("(1+2-3)>=(3+4+5)");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 
 		cell.setFormula("true <> true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("true < false");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		// 論理値どうしも大小を比べられる(Excel と同じく FALSE < TRUE)
 		cell.setFormula("true <= true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("true > true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(false), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertFalse(cell.getValue().asBoolean());
 		cell.setFormula("true >= true");
-		assertEquals(ElementType.BOOLEAN, cell.getValue().getType());
-		assertEquals(new Boolean(true), cell.getValue().getBoolean());
+		assertTrue(cell.getValue() instanceof Value.Bool);
+		assertTrue(cell.getValue().asBoolean());
 
 	}
 
 	public void testCalculation6() {
 		cell.setFormula("true+true");
-		assertEquals(ElementType.NUMBER, cell.getValue().getType());
-		assertEquals(new BigDecimal("2"), cell.getValue().getNumber());
+		assertTrue(cell.getValue() instanceof Value.Numeric);
+		assertEquals(new BigDecimal("2"), cell.getValue().asNumber());
 		cell.setFormula("true+false");
-		assertEquals(ElementType.NUMBER, cell.getValue().getType());
-		assertEquals(new BigDecimal("1"), cell.getValue().getNumber());
+		assertTrue(cell.getValue() instanceof Value.Numeric);
+		assertEquals(new BigDecimal("1"), cell.getValue().asNumber());
 		cell.setFormula("true-true");
-		assertEquals(ElementType.NUMBER, cell.getValue().getType());
-		assertEquals(new BigDecimal("0"), cell.getValue().getNumber());
+		assertTrue(cell.getValue() instanceof Value.Numeric);
+		assertEquals(new BigDecimal("0"), cell.getValue().asNumber());
 		cell.setFormula("SUM(true,true,true,false,true)");
-		assertEquals(ElementType.NUMBER, cell.getValue().getType());
-		assertEquals(new BigDecimal("4"), cell.getValue().getNumber());
+		assertTrue(cell.getValue() instanceof Value.Numeric);
+		assertEquals(new BigDecimal("4"), cell.getValue().asNumber());
 	}
 
 	public void testCalculation7() {
 		cell.setFormula("\"abcd\"&\"efg\"");
-		assertEquals("abcdefg", cell.getValue().getString());
+		assertEquals("abcdefg", cell.getValue().asText());
 		cell.setFormula("\"abcd\"  &  \"efg\"");
-		assertEquals("abcdefg", cell.getValue().getString());
+		assertEquals("abcdefg", cell.getValue().asText());
 
 		cell.setFormula("&\"efg\"");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setFormula("\"efg\"&");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setFormula("\"abcd\"  && \"efg\"");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 
 		cell.setFormula("\"abcd&\"&\"efg\"");
-		assertEquals("abcd&efg", cell.getValue().getString());
+		assertEquals("abcd&efg", cell.getValue().asText());
 		cell.setFormula("\"&abcd&\"&\"&efg&\"");
-		assertEquals("&abcd&&efg&", cell.getValue().getString());
+		assertEquals("&abcd&&efg&", cell.getValue().asText());
 
 		cell.setFormula("123&456");
-		assertEquals("123456", cell.getValue().getString());
+		assertEquals("123456", cell.getValue().asText());
 		cell.setFormula("123.321&456.654");
-		assertEquals("123.321456.654", cell.getValue().getString());
+		assertEquals("123.321456.654", cell.getValue().asText());
 		cell.setFormula("-123&-456");
-		assertEquals("-123-456", cell.getValue().getString());
+		assertEquals("-123-456", cell.getValue().asText());
 
 		cell.setFormula("\"abc\" & 123");
-		assertEquals("abc123", cell.getValue().getString());
+		assertEquals("abc123", cell.getValue().asText());
 		cell.setFormula("\"abc\" & -123.456");
-		assertEquals("abc-123.456", cell.getValue().getString());
+		assertEquals("abc-123.456", cell.getValue().asText());
 		cell.setFormula("\"abc\" & 123.456+100");
-		assertEquals("abc223.456", cell.getValue().getString());
+		assertEquals("abc223.456", cell.getValue().asText());
 		cell.setFormula("33/3&\"abc\" & 123.456+100");
-		assertEquals("11abc223.456", cell.getValue().getString());
+		assertEquals("11abc223.456", cell.getValue().asText());
 		// 数値を文字列にするときは末尾の0を付けない(DESIGN.md 1.2)
 		cell.setFormula("\"abc\" & 123.456+100-(0.456+3)");
-		assertEquals("abc220", cell.getValue().getString());
+		assertEquals("abc220", cell.getValue().asText());
 	}
 
 	public void testCalculation8() {
 		// 空の式は解析できない式として扱う(Excel も = だけの式は入力させない)
 		cell.setFormula("");
-		assertEquals(ElementType.ERROR, cell.getValue().getType());
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertTrue(cell.getValue() instanceof Value.Error);
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setValue("=");
-		assertEquals(ErrorType.INVALID_FORMULA, cell.getValue().getErrorType());
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		// TODO: nullセット時の動作はnullpointerでいい？他も同様。
 	}
 
 	public void testCalculation9() {
 		cell.setFormula("2^2");
-		assertEquals(ElementType.NUMBER, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Numeric);
 		assertEquals("4", cell.getValueString());
 		cell.setFormula("4^(1/2)");
-		assertEquals(ElementType.NUMBER, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Numeric);
 		assertEquals("2", cell.getValueString());
 	}
 
@@ -542,9 +541,9 @@ public class CalculationTest extends TestCase {
 		sheet.addCell("dateCell2").setValue("1:23:45");
 
 		cell.setFormula("dateCell1 + dateCell2");
-		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
+		assertEquals(ErrorKind.WRONG_VALUE, cell.getValue().asErrorKind());
 		cell.setFormula("dateCell1 + 1");
-		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
+		assertEquals(ErrorKind.WRONG_VALUE, cell.getValue().asErrorKind());
 	}
 
 	/**
@@ -556,31 +555,31 @@ public class CalculationTest extends TestCase {
 		sheet.addCell("dateCell2").setValue("1:23:45");
 
 		cell.setFormula("dateCell1 + dateCell2");
-		assertEquals(ElementType.DATE, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Date);
 		assertEquals("2014/05/25 13:23:45", cell.getValueString());
 		cell.setFormula("dateCell1 - dateCell2");
-		assertEquals(ElementType.DATE, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Date);
 		assertEquals("2014/05/25 10:36:15", cell.getValueString());
 
 		sheet.getCell("dateCell1").setValue("2014/05/25 12:00:00");
 		sheet.getCell("dateCell2").setFormula("2*3600*1000");
 		cell.setFormula("dateCell1 + dateCell2");
-		assertEquals(ElementType.DATE, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Date);
 		assertEquals("2014/05/25 14:00:00", cell.getValueString());
 
 		sheet.getCell("dateCell2").setFormula("3*365*24*3600*1000");
-		assertEquals(ElementType.DATE, cell.getValue().getType());
+		assertTrue(cell.getValue() instanceof Value.Date);
 		assertEquals("2017/05/24 12:00:00", cell.getValueString());
 
 		sheet.addCell("dateCell3").setValue("00:15:00.123");
 		sheet.getCell("dateCell2").setFormula("dateCell3 * 3");
-		assertEquals(ElementType.DATE, cell.getValue().getType());
-		assertEquals("2014/05/25 12:45:00.369", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().getDate()));
+		assertTrue(cell.getValue() instanceof Value.Date);
+		assertEquals("2014/05/25 12:45:00.369", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
 
 		sheet.addCell("dateCell3").setValue("00:40:00.040");
 		sheet.getCell("dateCell2").setFormula("dateCell3 / -2");
-		assertEquals(ElementType.DATE, cell.getValue().getType());
-		assertEquals("2014/05/25 11:39:59.980", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().getDate()));
+		assertTrue(cell.getValue() instanceof Value.Date);
+		assertEquals("2014/05/25 11:39:59.980", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
 	}
 
 	public void testFunctionCalculation() throws Exception {
@@ -590,20 +589,20 @@ public class CalculationTest extends TestCase {
 
 		// 引数の個数が合わなければ #VALUE!(DESIGN.md 2.6。Excel では SUM() は入力できない)
 		cell.setFormula("SUM()");
-		assertEquals(ErrorType.WRONG_VALUE, cell.getValue().getErrorType());
+		assertEquals(ErrorKind.WRONG_VALUE, cell.getValue().asErrorKind());
 		cell.setFormula("SUM(1)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(1));
 		cell.setFormula("SUM(1,2,3)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(6));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(6));
 		cell.setFormula("SUM(1+1,2+2,3+3)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(12));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(12));
 		cell.setFormula("SUM(1+1.1,2+2.2,3+3.3)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal("1").add(new BigDecimal("1.1")).add(new BigDecimal("2")).add(new BigDecimal("2.2")).add(new BigDecimal("3")).add(new BigDecimal("3.3")));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal("1").add(new BigDecimal("1.1")).add(new BigDecimal("2")).add(new BigDecimal("2.2")).add(new BigDecimal("3")).add(new BigDecimal("3.3")));
 
 		cell.setFormula("SUM(1+-1,-2+2,3+-3)");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(0));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(0));
 		cell.setFormula("SUM(1+(2+3),(1+(2+3)),(1+(2+(3+4))))");
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(22));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(22));
 
 	}
 
@@ -617,45 +616,45 @@ public class CalculationTest extends TestCase {
 
 		// 左端に関数
 		cell.setFormula("SUM(8)");
-		assertEquals(new BigDecimal("8"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("8"), cell.getValue().asNumber());
 
 		// 関数前の単項演算子
 		cell.setFormula("+SUM(8)");
-		assertEquals(new BigDecimal("+8"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("+8"), cell.getValue().asNumber());
 		cell.setFormula("-SUM(8)");
-		assertEquals(new BigDecimal("-8"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("-8"), cell.getValue().asNumber());
 
 		// 関数前の四則演算子
 		cell.setFormula("1+SUM(8)");
-		assertEquals(new BigDecimal("9"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("9"), cell.getValue().asNumber());
 		cell.setFormula("1-SUM(8)");
-		assertEquals(new BigDecimal("-7"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("-7"), cell.getValue().asNumber());
 		cell.setFormula("1*SUM(8)");
-		assertEquals(new BigDecimal("8"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("8"), cell.getValue().asNumber());
 		cell.setFormula("1/-SUM(8)");
-		assertEquals(new BigDecimal("-0.125"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("-0.125"), cell.getValue().asNumber());
 
 		// 関数前の論理演算子
 		cell.setFormula("8=SUM(8)");
-		assertTrue(cell.getValue().getBoolean());
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("7<SUM(8)");
-		assertTrue(cell.getValue().getBoolean());
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("8<=SUM(8)");
-		assertTrue(cell.getValue().getBoolean());
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("9>SUM(8)");
-		assertTrue(cell.getValue().getBoolean());
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("8>=SUM(8)");
-		assertTrue(cell.getValue().getBoolean());
+		assertTrue(cell.getValue().asBoolean());
 		cell.setFormula("2<>SUM(8)");
-		assertTrue(cell.getValue().getBoolean());
+		assertTrue(cell.getValue().asBoolean());
 
 		// 関数前の文字列演算子
 		cell.setFormula("\"abc\"&SUM(8)");
-		assertEquals("abc8", cell.getValue().getString());
+		assertEquals("abc8", cell.getValue().asText());
 
 		// 関数前のカンマ
 		cell.setFormula("SUM(8,SUM(10,SUM(20)))");
-		assertEquals(new BigDecimal("38"), cell.getValue().getNumber());
+		assertEquals(new BigDecimal("38"), cell.getValue().asNumber());
 	}
 
 	public void testRecalcOrder() throws Exception {
@@ -665,7 +664,7 @@ public class CalculationTest extends TestCase {
 		book.recalcDisable();
 		cell.setFormula("1+1");
 		book.recalcEnable();
-		assertEquals(cell.getValue().getNumber(), new BigDecimal(1+1));
+		assertEquals(cell.getValue().asNumber(), new BigDecimal(1+1));
 
 	}
 
@@ -801,12 +800,12 @@ public class CalculationTest extends TestCase {
 	 */
 	public void testRefErrorToNormalResult() throws Exception {
 		sheet.addCell("cell1").setFormula("cell2");
-		assertEquals("ERROR:INVALID_REFERENCES", sheet.getCell("cell1").getValueString());
+		assertEquals("#INVALID_REFERENCE!", sheet.getCell("cell1").getValueString());
 		sheet.addCell("cell2").setNumberValue("10");
 		assertEquals("10", sheet.getCell("cell1").getValueString());
 		sheet.addCell("cell2").setFormula("cell3");
-		assertEquals("ERROR:INVALID_REFERENCES", sheet.getCell("cell1").getValueString());
-		assertEquals("ERROR:INVALID_REFERENCES", sheet.getCell("cell2").getValueString());
+		assertEquals("#INVALID_REFERENCE!", sheet.getCell("cell1").getValueString());
+		assertEquals("#INVALID_REFERENCE!", sheet.getCell("cell2").getValueString());
 		sheet.addCell("cell3").setNumberValue("10");
 		assertEquals("10", sheet.getCell("cell1").getValueString());
 		assertEquals("10", sheet.getCell("cell2").getValueString());
@@ -823,20 +822,20 @@ public class CalculationTest extends TestCase {
 		sheet.addCell("cell1").setFormula("cell2");
 		sheet.addCell("cell2").setFormula("cell3");
 		sheet.addCell("cell3").setFormula("cell1");
-		assertEquals("ERROR:CIRCULAR_REFERENCE", sheet.getCell("cell1").getValueString());
-		assertEquals("ERROR:CIRCULAR_REFERENCE", sheet.getCell("cell2").getValueString());
-		assertEquals("ERROR:CIRCULAR_REFERENCE", sheet.getCell("cell3").getValueString());
+		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell1").getValueString());
+		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell2").getValueString());
+		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell3").getValueString());
 		sheet.addCell("cell3").setNumberValue("11");
 		assertEquals("11", sheet.getCell("cell1").getValueString());
 		assertEquals("11", sheet.getCell("cell2").getValueString());
 		assertEquals("11", sheet.getCell("cell3").getValueString());
 		sheet.addCell("cell3").setFormula("cell1");
-		assertEquals("ERROR:CIRCULAR_REFERENCE", sheet.getCell("cell1").getValueString());
-		assertEquals("ERROR:CIRCULAR_REFERENCE", sheet.getCell("cell2").getValueString());
-		assertEquals("ERROR:CIRCULAR_REFERENCE", sheet.getCell("cell3").getValueString());
+		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell1").getValueString());
+		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell2").getValueString());
+		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell3").getValueString());
 
 		sheet.addCell("cell2_1").setFormula("cell2");
-		assertEquals("ERROR:CIRCULAR_REFERENCE", sheet.getCell("cell2_1").getValueString());
+		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell2_1").getValueString());
 		sheet.addCell("cell3").setNumberValue("11");
 		assertEquals("11", sheet.getCell("cell1").getValueString());
 		assertEquals("11", sheet.getCell("cell2").getValueString());
@@ -851,9 +850,9 @@ public class CalculationTest extends TestCase {
 	public void testInvalidFormula() {
 		// 最初からInvalidFormulaのセルを参照したセルも同じくInvalidFormula
 		sheet.addCell("cell1").setFormula("1+2#3");
-		assertEquals("ERROR:INVALID_FORMULA", sheet.getCell("cell1").getValueString());
+		assertEquals("#INVALID_FORMULA!", sheet.getCell("cell1").getValueString());
 		sheet.addCell("cell2").setFormula("cell1");
-		assertEquals("ERROR:INVALID_FORMULA", sheet.getCell("cell2").getValueString());
+		assertEquals("#INVALID_FORMULA!", sheet.getCell("cell2").getValueString());
 
 		// 正常だったセルがInvalidFormulaになったら、参照しているセルもその時点でInvalidFormula
 		sheet.addCell("cell3").setFormula("1*2*3");
@@ -861,8 +860,8 @@ public class CalculationTest extends TestCase {
 		sheet.addCell("cell4").setFormula("cell3");
 		assertEquals("6", sheet.getCell("cell3").getValueString());
 		sheet.getCell("cell3").setFormula("1#2");
-		assertEquals("ERROR:INVALID_FORMULA", sheet.getCell("cell3").getValueString());
-		assertEquals("ERROR:INVALID_FORMULA", sheet.getCell("cell4").getValueString());
+		assertEquals("#INVALID_FORMULA!", sheet.getCell("cell3").getValueString());
+		assertEquals("#INVALID_FORMULA!", sheet.getCell("cell4").getValueString());
 
 	}
 
@@ -877,7 +876,7 @@ public class CalculationTest extends TestCase {
 		sheet.addCell("sheet_cell1").setNumberValue("10");
 		sheet2.addCell("sheet2_cell1").setNumberValue("20");
 		sheet.addCell("calcCell").setFormula("mySheet!sheet_cell1 + sheet2!sheet2_cell1");
-		assertEquals(new BigDecimal("30"), sheet.getCell("calcCell").getValue().getNumber());
+		assertEquals(new BigDecimal("30"), sheet.getCell("calcCell").getValue().asNumber());
 	}
 
 	/**
@@ -892,19 +891,19 @@ public class CalculationTest extends TestCase {
 		table.getCell(2, 2).setNumberValue("4");
 
 		sheet.addCell("address").setFormula("sheet2!t#R1C1 + 10");
-		assertEquals(new BigDecimal("11"), sheet.getCell("address").getValue().getNumber());
+		assertEquals(new BigDecimal("11"), sheet.getCell("address").getValue().asNumber());
 
 		sheet.addCell("whole").setFormula("SUM(sheet2!t#)");
-		assertEquals(new BigDecimal("10"), sheet.getCell("whole").getValue().getNumber());
+		assertEquals(new BigDecimal("10"), sheet.getCell("whole").getValue().asNumber());
 
 		sheet.addCell("range").setFormula("SUM(sheet2!t#R1C1:R2C1)");
-		assertEquals(new BigDecimal("3"), sheet.getCell("range").getValue().getNumber());
+		assertEquals(new BigDecimal("3"), sheet.getCell("range").getValue().asNumber());
 
 		// 参照先のテーブルの値を変えると再計算されること
 		table.getCell(1, 1).setNumberValue("5");
-		assertEquals(new BigDecimal("15"), sheet.getCell("address").getValue().getNumber());
-		assertEquals(new BigDecimal("14"), sheet.getCell("whole").getValue().getNumber());
-		assertEquals(new BigDecimal("7"), sheet.getCell("range").getValue().getNumber());
+		assertEquals(new BigDecimal("15"), sheet.getCell("address").getValue().asNumber());
+		assertEquals(new BigDecimal("14"), sheet.getCell("whole").getValue().asNumber());
+		assertEquals(new BigDecimal("7"), sheet.getCell("range").getValue().asNumber());
 	}
 
 	/**
@@ -917,11 +916,11 @@ public class CalculationTest extends TestCase {
 		sheet2.addGroup("g@").addCell(c1).addCell(c2);
 
 		sheet.addCell("groupSum").setFormula("SUM(sheet2!g@)");
-		assertEquals(new BigDecimal("3"), sheet.getCell("groupSum").getValue().getNumber());
+		assertEquals(new BigDecimal("3"), sheet.getCell("groupSum").getValue().asNumber());
 
 		// 参照先のグループのセルの値を変えると再計算されること
 		c1.setNumberValue("5");
-		assertEquals(new BigDecimal("7"), sheet.getCell("groupSum").getValue().getNumber());
+		assertEquals(new BigDecimal("7"), sheet.getCell("groupSum").getValue().asNumber());
 	}
 
 	/**
@@ -932,10 +931,10 @@ public class CalculationTest extends TestCase {
 		sheet.addCell("falsehood").setNumberValue("2");
 
 		sheet.addCell("calc1").setFormula("trueValue + 1");
-		assertEquals(new BigDecimal("2"), sheet.getCell("calc1").getValue().getNumber());
+		assertEquals(new BigDecimal("2"), sheet.getCell("calc1").getValue().asNumber());
 
 		sheet.addCell("calc2").setFormula("falsehood * 10");
-		assertEquals(new BigDecimal("20"), sheet.getCell("calc2").getValue().getNumber());
+		assertEquals(new BigDecimal("20"), sheet.getCell("calc2").getValue().asNumber());
 	}
 
 	/**
@@ -946,15 +945,15 @@ public class CalculationTest extends TestCase {
 		for (String literal : trueLiterals) {
 			Cell c = sheet.addCell("t_" + literal);
 			c.setFormula(literal);
-			assertEquals(literal, ElementType.BOOLEAN, c.getValue().getType());
-			assertEquals(literal, Boolean.TRUE, c.getValue().getBoolean());
+			assertTrue(literal, c.getValue() instanceof Value.Bool);
+			assertTrue(literal, c.getValue().asBoolean());
 		}
 		String[] falseLiterals = {"false", "FALSE", "False"};
 		for (String literal : falseLiterals) {
 			Cell c = sheet.addCell("f_" + literal);
 			c.setFormula(literal);
-			assertEquals(literal, ElementType.BOOLEAN, c.getValue().getType());
-			assertEquals(literal, Boolean.FALSE, c.getValue().getBoolean());
+			assertTrue(literal, c.getValue() instanceof Value.Bool);
+			assertFalse(literal, c.getValue().asBoolean());
 		}
 	}
 
@@ -987,18 +986,18 @@ public class CalculationTest extends TestCase {
 		s2.addCell("newcell2").setFormula("newcell1");
 		s2.addCell("newcell3").setFormula("10/3");
 
-		assertEquals("3.3334", sheet.getCell("cell1").getValue().getNumber().toString());
-		assertEquals("13.334", sheet.getCell("cell2").getValue().getNumber().toString());
-		assertEquals("3.3334", s2.getCell("newcell1").getValue().getNumber().toString());
-		assertEquals("3.3334", s2.getCell("newcell2").getValue().getNumber().toString());
-		assertEquals("3.333333334", s2.getCell("newcell3").getValue().getNumber().toString());
+		assertEquals("3.3334", sheet.getCell("cell1").getValue().asNumber().toString());
+		assertEquals("13.334", sheet.getCell("cell2").getValue().asNumber().toString());
+		assertEquals("3.3334", s2.getCell("newcell1").getValue().asNumber().toString());
+		assertEquals("3.3334", s2.getCell("newcell2").getValue().asNumber().toString());
+		assertEquals("3.333333334", s2.getCell("newcell3").getValue().asNumber().toString());
 
 		sheet.setMathContext(new MathContext(7, RoundingMode.FLOOR));
-		assertEquals("3.333333", sheet.getCell("cell1").getValue().getNumber().toString());
-		assertEquals("13.33333", sheet.getCell("cell2").getValue().getNumber().toString());
-		assertEquals("3.333333", s2.getCell("newcell1").getValue().getNumber().toString());
-		assertEquals("3.333333", s2.getCell("newcell2").getValue().getNumber().toString());
-		assertEquals("3.333333334", s2.getCell("newcell3").getValue().getNumber().toString());
+		assertEquals("3.333333", sheet.getCell("cell1").getValue().asNumber().toString());
+		assertEquals("13.33333", sheet.getCell("cell2").getValue().asNumber().toString());
+		assertEquals("3.333333", s2.getCell("newcell1").getValue().asNumber().toString());
+		assertEquals("3.333333", s2.getCell("newcell2").getValue().asNumber().toString());
+		assertEquals("3.333333334", s2.getCell("newcell3").getValue().asNumber().toString());
 
 	}
 }
