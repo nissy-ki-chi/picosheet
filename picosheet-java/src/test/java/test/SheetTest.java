@@ -392,4 +392,15 @@ public class SheetTest extends TestCase {
 		sheet.setMathContext(new MathContext(10));
 		assertEquals(new MathContext(10), sheet.getMathContext());
 	}
+
+	/**
+	 * 解析できなかった式のセルがあっても、setMathContext で例外にならず、ほかのセルを計算し直すこと(旧 #27)
+	 */
+	public void testMathContextWithInvalidFormula() {
+		Cell bad = sheet.addCell("badFormula").setFormula("1+");
+		Cell calc = sheet.addCell("calc").setFormula("1/3");
+		sheet.setMathContext(new MathContext(5));
+		assertEquals(ErrorKind.INVALID_FORMULA, bad.getValue().asErrorKind());
+		assertEquals(new BigDecimal("0.33333"), calc.getValue().asNumber());
+	}
 }

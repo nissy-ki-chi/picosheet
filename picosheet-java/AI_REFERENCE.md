@@ -1,10 +1,10 @@
 # Picosheet リファレンス（AI向け）
 
 JavaのコードからPicosheetを使う計算処理を書くときの資料です。
-**Excelの知識をそのまま当てはめると間違える点**を中心にまとめています。
-各項目は、このリポジトリのソース（0.2.0-SNAPSHOT、中身は0.1.4と同じ）を実際に動かして確かめています（2026-11-15、JDK 25）。
+式の書き方や計算のルールは、できるだけ Excel と同じにしています（[DESIGN.md](DESIGN.md) の 1.2）。この資料では、**Excel と違う点**と、**まだ残っている不具合**を中心にまとめています。
+各項目は、このリポジトリのソース（0.2.0-SNAPSHOT、ブランチ `rewrite-value-expr` の作り直しのあと）を実際に動かして確かめています（2026-12-06、JDK 25）。
 
-不具合の詳しい内容と再現例は [TODO.md](TODO.md) にあります。本文の「(#6)」などは TODO.md の番号です。不具合が直ったら、この資料も合わせて直してください。
+不具合の詳しい内容と再現例は [TODO.md](TODO.md) にあります。本文の「(#1)」などは TODO.md の番号です。不具合が直ったら、この資料も合わせて直してください。
 
 ---
 
@@ -20,14 +20,14 @@ s.addCell("price").setNumberValue("1200"); // 数値は文字列で渡す（中�
 s.addCell("qty").setNumberValue("3");
 Cell total = s.addCell("total").setFormula("price * qty");   // 先頭の "=" はあってもなくてもよい
 
-total.getValue().getNumber();             // BigDecimal 3600
+total.getValue().asNumber();              // BigDecimal 3600
 s.getCell("qty").setNumberValue("5");     // 参照しているセルは自動で再計算される
-total.getValue().getNumber();             // BigDecimal 6000
+total.getValue().asNumber();              // BigDecimal 6000
 ```
 
 - Mavenで使う場合の座標は `com.nissy-ki-chi:picosheet:0.2.0-SNAPSHOT` です（まだ公開していないので、`mvnw.cmd install` でローカルに入れて使います）。Java 21 以降で動きます。
 - `addCell` は、同じ名前のセルがすでにあればそのセルを返します（新しく作り直しません）。
-- セルを定義する順番は自由です。まだ存在しないセルを参照すると、その式はいったん `INVALID_REFERENCES` エラーになりますが、参照先のセルを作って値を入れた時点で再計算されます。
+- セルを定義する順番は自由です。まだ存在しないセルを参照すると、その式はいったん `INVALID_REFERENCE` のエラーになりますが、参照先のセルを作って値を入れた時点で再計算されます。
 
 ---
 
@@ -35,17 +35,15 @@ total.getValue().getNumber();             // BigDecimal 6000
 
 | 種類 | 書き方 | 例 | 備考 |
 |---|---|---|---|
-| セル | `[a-zA-Z_][a-zA-Z0-9_]*` | `unitPrice` | 大文字と小文字は区別される |
+| セル | `[a-zA-Z_][a-zA-Z0-9_]*` | `unitPrice` | **大文字と小文字は区別される**（`Abc` と `abc` は別のセル） |
 | グループ | 名前の最後に `@` | `east@` | 作るとき・参照するとき、どちらも `@` を付ける |
 | テーブル | 名前の最後に `#` | `sales#` | 作るとき・参照するとき、どちらも `#` を付ける |
 | テーブル内のセル | `テーブル名#R行C列` | `sales#R1C2` | **番号は1から始まる**（Excelと同じく `R1C1` が左上）。`R`/`C` は**大文字のみ** |
-| 別シートのセル | `シート名!セル名` | `other!x` | 普通のセルだけ（下の注意を参照） |
+| 別シートのもの | `シート名!名前` | `other!x`、`other!t#R1C1`、`SUM(other!g@)` | セル・グループ・テーブルのどれでも参照できる |
 
 ### やってはいけないこと
-- **テーブルの番号に `0` を使わない**。`t#R0C1` や `SUM(t#RxC0)` は、エラー値ではなく**例外**（`IllegalArgumentException`）になり、呼び出し側の処理まで止まります（#1）。範囲より大きい番号（3行のテーブルで `t#R4C1`）は `INVALID_REFERENCES` のエラー値になります。
-- **`true` や `false` で始まるセル名を付けない**（`trueValue`、`falseCount` など）。式で参照すると `INVALID_FORMULA` になります（#10）。
+- **テーブルの番号に `0` を使わない**。`t#R0C1` や `SUM(t#RxC0)` は、エラー値ではなく**例外**（`IllegalArgumentException`）になり、呼び出し側の処理まで止まります（#1）。範囲より大きい番号（3行のテーブルで `t#R4C1`）は `INVALID_REFERENCE` のエラー値になります。
 - Excel風の `A1` や `B2:B10` は使えません。`A1` は「A1という名前のセル」として扱われます。
-- 別シートのテーブル（`other!t#R1C1`、`SUM(other!t#)`）は `INVALID_FORMULA` になります（#9）。別シートのグループ（`SUM(other!g@)`）は例外が発生します（#3）。**シートをまたいで参照できるのは普通のセルだけ**です。
 
 ---
 
@@ -54,47 +52,50 @@ total.getValue().getNumber();             // BigDecimal 6000
 ### 値（リテラル）
 | 種類 | 書き方 | 注意 |
 |---|---|---|
-| 数値 | `12`、`3.5`、`.5` | 指数表記（`1e3`）や桁区切り（`1,000`）は使えない。負の数は単項の `-` で書く |
-| 文字列 | `"abc"` | 中に `"` を書くエスケープ方法はない |
-| 真偽値 | `true`、`false` | **小文字のみ** |
+| 数値 | `12`、`3.5`、`.5` | 指数表記（`1e3`）や桁区切り（`1,000`）は使えない（`INVALID_FORMULA`）。負の数は単項の `-` で書く |
+| 文字列 | `"abc"` | 中に `"` を書く方法はない（`"a""b"` は `INVALID_FORMULA`） |
+| 論理値 | `TRUE`、`false` など | 大文字と小文字は区別しない |
 
-### 演算子と優先順位（**Excelと違う点に注意**）
+日時は式の中に直接書けません。日時の入ったセルを参照してください（7章）。
+
+### 演算子と優先順位（Excel と同じ）
 
 | 優先順位（高い順） | 演算子 |
 |---|---|
-| 4 | 単項の `+` `-` |
-| 3 | `*` `/` `^` （**3つとも同じ順位で、左から順に計算**） |
-| 2 | `+` `-` |
-| 1 | `=` `<>` `<` `<=` `>` `>=` |
-| 0 | `&`（文字列の連結。**一番低い**） |
+| 1 | 単項の `-` `+` |
+| 2 | `%`（`50%` は 0.5） |
+| 3 | `^` |
+| 4 | `*` `/` |
+| 5 | `+` `-` |
+| 6 | `&`（文字列の連結） |
+| 7 | `=` `<>` `<` `<=` `>` `>=` |
 
-実際の計算結果:
 ```
-2*3^2   → 36   （Excelでは18）   ← 必ず 2*(3^2) と括弧を付ける
-2^3^2   → 64   （左から順に計算）
--2^2    → 4
+2*3^2     → 18
+2^3^2     → 64   （左から順に計算。Excel と同じ）
+-2^2      → 4    （単項の - が先。Excel と同じ）
 "a" & 1+2 → "a3"
+1<2<3     → FALSE（左から順に計算する。(1<2) は TRUE で、TRUE<3 は FALSE。下の「型の違う値の比較」を参照）
 ```
-**`^` を使うときは必ず括弧で囲んでください**（#14）。
-また `^` は内部で `double` に変換して計算するので、`2^0.5` は `1.41421356237309514547...` のように誤差のある長い値になります（#18）。
 
-### 比較を続けて書ける
-`1<x<9` は `1<x AND x<9` と同じ意味になります（Excelとは違います）。
+- 比較演算子は、Excel と同じく二項演算子として左から順に計算します。`1<x<9` は `1<x AND x<9` の意味になりません。`AND(1<x, x<9)` と書いてください。
+- `^` の指数が整数でないときは、内部で `double` に変換して計算するので、有効数字は16桁ほどになります（`2^0.5` → `1.414213562373095`、#18）。`0^0` や `(-8)^(1/3)` は `INVALID_NUMBER`（Excel の `#NUM!`）です。
 
-### 文字列リテラルは比較に使えない
-- `"a"="a"`、`x="5"`、`str&"x"=str` → **`INVALID_FORMULA`**（#15）
-- 文字列が入ったセルどうしの比較（`str1=str2`）はできます。
-- 文字列リテラルは `&` の前後か、関数の引数（例: `IF(c, "big", "small")`）にしか書けません。
+### 型の変換（Excel と同じ）
+- 空のセルは、計算では `0`、文字列の連結では `""` として扱います。比較でも `empty=0` と `empty=""` は `TRUE` です。
+- 論理値は計算では `1` か `0` です（`TRUE+1` → 2、`-TRUE` → -1）。
+- 数値として読める文字列は数値にします（`"1"+1` → 2）。前後の空白は無視します。読めなければ `WRONG_VALUE`（Excel の `#VALUE!`）です（`"abc"+1`、`""+1`）。
+- **Excel と違う点**：数値として読むのは `BigDecimal` で読める形だけです。`"1,000"`、`"50%"`、`"$1"`、日付の文字列は読みません（`WRONG_VALUE`）。
+- 数値を文字列にすると、指数表記を使わず、末尾の0を付けません（`1.50&""` → `"1.5"`、`10^20&""` → `"100000000000000000000"`）。**Excel と違う点**：Excel は有効数字15桁で、大きい数は指数表記にします。
+- 論理値を文字列にすると `"TRUE"` / `"FALSE"` です（`TRUE&""` → `"TRUE"`）。
 
-### 型ごとの扱い
-- 空のセルは、足し算・掛け算などでは `0` として扱われます（`empty+1` → 1）。
-- **ただし比較では `0` と等しくなりません**（`empty=0` → false、#17）。比較では型が違うと常に false になります。
-- 真偽値は計算では `1` か `0` として扱われます（`true+1` → 2）。ただし `-true` と書くと例外が発生します（#4）。
-- 文字列に計算を行うと `WRONG_VALUE` になります。
-- 文字列どうしの大小比較（`<` など）と、日付どうしの比較は、**常に false** になります（まだ実装されていません、#16）。
+### 型の違う値の比較（Excel と同じ）
+- 種類が違う値は、**数値 < 文字列 < 論理値** の順に比べます（`TRUE<9` → `FALSE`、`1<"0"` → `TRUE`）。
+- 文字列どうしは大小比較ができ、大文字と小文字を区別しません（`"a"="A"` → `TRUE`、`"a"<"B"` → `TRUE`）。
+- エラーを比べると、結果もそのエラーになります（`1/0=1` → `DIVIDE_BY_ZERO`）。
 
 ### グループとテーブルの範囲は、関数の引数にしか書けない
-`SUM(g@)+1` は書けますが、`g@+1` は `INVALID_FORMULA` になります。テーブルの1つのセル（`t#R2C1*2`）は普通のセルと同じように式に書けます。
+`SUM(g@)+1` は書けますが、`g@+1` や `g@` だけの式は `INVALID_FORMULA` になります。テーブルの1つのセル（`t#R2C1*2`）は普通のセルと同じように式に書けます。
 
 ### テーブルの範囲の書き方
 `x` は「その行（列）の全部」という意味です。
@@ -110,84 +111,120 @@ total.getValue().getNumber();             // BigDecimal 6000
 
 ## 4. 関数
 
-**関数名は大文字で書いてください**。`sum(1,2)` や `Sum(1,2)` は `INVALID_FORMULA` になります（#6。0.1.3では小文字でも使えました）。
+関数名は大文字と小文字を区別しません（`sum(1,2)` も使えます）。
 
 | 関数 | 動作と注意点 |
 |---|---|
-| `SUM(...)` | 数値と真偽値を合計する。グループ・テーブルを渡せる。グループ・テーブルの中にエラーのセルがあれば、結果もエラーになる。**ただし引数に直接書いた式のエラーと、文字列は何も言わずに無視する**（`SUM(1/0, 2)` → 2、#11） |
-| `AVERAGE(...)` | グループ・テーブルを渡せる。**数値が1つもないと例外が発生する**（`AVERAGE(str)` → `ArithmeticException`、#2） |
-| `IF(条件, 真のとき, 偽のとき)` | 条件は真偽値でなければならない（`IF(1,...)` は `INVALID_PARAMETER`）。両方の値が先に計算される |
-| `AND(...)`, `OR(...)`, `NOT(x)` | 真偽値を受け取る |
-| `ABS(x)`, `SQRT(x)`, `MOD(a,b)` | `MOD(-7,3)` → 2（Excelと同じく、結果の符号は割る数に合わせる） |
-| `INT(x)` | 小数点以下を切り捨てて小さいほうの整数にする（`INT(-1.5)` → -2） |
-| `SIN`, `COS`, `TAN`, `RADIANS`, `DEGREES`, `PI()` | `double` で計算するので、結果は誤差を含む長い桁になる（`PI()` → `3.14159265358979311599...`） |
+| `SUM(...)` | 引数に直接書いた値は数値に変換して足す（`SUM("1",TRUE)` → 2。変換できなければ `WRONG_VALUE`）。**範囲（グループ・テーブル・セルの参照）の中は数値だけを足し、文字列・論理値・空・日時は無視する**（Excel と同じ） |
+| `AVERAGE(...)` | 数える値は `SUM` と同じ。数えた値が1つもなければ `DIVIDE_BY_ZERO` |
+| `IF(条件, 真のとき[, 偽のとき])` | 条件は論理値か数値（0以外は `TRUE`）か `"TRUE"`/`"FALSE"` の文字列。使わない側は計算しない（`IF(TRUE,1,1/0)` → 1）。偽のときを省くと `FALSE` |
+| `IFERROR(値, エラーのとき)`、`IFNA(値, N/Aのとき)` | Excel と同じ。`IFNA` は `NOT_AVAILABLE` だけを置き換える |
+| `CHOOSE(番号, 値1, 値2, ...)` | 番号が範囲の外なら `WRONG_VALUE` |
+| `AND(...)`, `OR(...)`, `NOT(x)` | 数値は0以外が `TRUE`。結果が決まっても後ろの引数を計算する（`AND(FALSE,1/0)` → `DIVIDE_BY_ZERO`。Excel と同じ） |
+| `ABS(x)`, `SQRT(x)`, `MOD(a,b)` | `MOD(-7,3)` → 2（結果の符号は割る数に合わせる）。`SQRT(-1)` は `INVALID_NUMBER`、`MOD(1,0)` は `DIVIDE_BY_ZERO` |
+| `INT(x)` | 小さいほうの整数にする（`INT(-1.5)` → -2） |
+| `SIN`, `COS`, `TAN`, `RADIANS`, `DEGREES`, `PI()` | `double` で計算するので、有効数字は16桁ほど（`PI()` → `3.141592653589793`） |
 
-**上の表にない関数（`ROUND`、`MAX`、`MIN`、`COUNT`、`VLOOKUP` など）は存在しません**（#20）。書くと式全体が `INVALID_FORMULA` になります。
+- 引数の個数が合わなければ `WRONG_VALUE` です（`SUM()` も）。
+- 引数にエラーがあれば、関数は呼ばれず、左から見て最初のエラーが結果になります（`SUM(1/0, 2)` → `DIVIDE_BY_ZERO`）。範囲の中は、テーブルなら行ごとの順（左から右、上から下）で見ます。
+- **上の表にない関数（`ROUND`、`MAX`、`MIN`、`COUNT`、`VLOOKUP` など）はまだありません**（#20）。書くと `UNRECOGNIZED_NAME`（Excel の `#NAME?`）になります。下の方法で自分で登録できます。
 
 ### 関数を追加する方法
-`Function` を継承したクラスを作り、`BuiltinFunctionsConstants.BUILTIN_FUNCTIONS` に `{"関数名(大文字)", "クラスの完全修飾名"}` を追加します。公開APIを使って実行時に登録する方法は、まだありません（#21）。
+ブックの関数の一覧（`book.getFunctions()`）に、名前・引数の種類・中身を登録します。登録したあとで再計算されたセルから使えます。
 
 ```java
-package com.nissy_ki_chi.picosheet.function;
+import java.math.BigDecimal;
+import com.nissy_ki_chi.picosheet.core.*;
 
-public class MAX extends Function {
-    @Override
-    public Element call(Element[] args, MathContext mc, Resolver resolver) {
-        // args には評価済みの値（NUMBER, STRING, BOOLEAN, EMPTY, ERROR）か、
-        // GROUP_REFERENCE / TABLE_REFERENCE が入る。後の2つは
-        // resolver.getCellsFromGroup(getGroupReference(e)) や
-        // resolver.getCellsFromTable(getTableReference(e)) でセルの集まりを取り出す。
-        // 失敗したときは例外を投げず、Element.newElement(ElementType.ERROR, ErrorType.XXX) を返す。
-    }
-}
+book.getFunctions().register("DOUBLE",
+        FunctionSpec.of(ParameterKind.VALUE),            // 引数は値1つ
+        (args, context) -> {
+            if (args.get(0) instanceof Argument.Single(Value.Numeric(BigDecimal n))) {
+                return new Value.Numeric(n.multiply(BigDecimal.TWO, context.mathContext()));
+            }
+            return new Value.Error(Value.ErrorKind.WRONG_VALUE);
+        });
+// =DOUBLE(21) → 42
 ```
-既存の `function/SUM.java` や `function/AVERAGE.java` が参考になります。
+
+- 関数は、計算済みの引数（`List<Argument>`）と `FunctionContext`（`mathContext()` を持つ）を受け取り、`Value` を返します。`null` や例外は返さないでください。
+- 引数（`Argument`）は次の3種類です。
+  - `Argument.Single(Value value)`：値1つ
+  - `Argument.Area`：テーブルの範囲（`rows()`、`columns()`、`get(行, 列)`。番号は1から）。セル1つの参照も、1行1列の `Area` として渡ります
+  - `Argument.Bag`：グループ（`size()`、`values()`。順序は決まっていない）
+- 引数の種類（`ParameterKind`）を位置ごとに指定します。合わない引数が渡されたり、個数が合わなかったりすると、関数は呼ばれずに `WRONG_VALUE` になります。
+
+| `ParameterKind` | 受け付けるもの |
+|---|---|
+| `VALUE` | `Single` だけ |
+| `AREA` | `Area` だけ（テーブルの範囲とセルの参照） |
+| `RANGE` | `Area` か `Bag` |
+| `ANY` | どれでも |
+
+- `FunctionSpec.of(...)` は必ず書く引数です。`.withOptional(...)` で省略できる引数を、`.withRepeated(ParameterKind.ANY)` で最後にいくつでも書ける引数を足します（`SUM` は `FunctionSpec.of(ParameterKind.ANY).withRepeated(ParameterKind.ANY)`）。
+- 引数にエラーがあると、ふつうは関数は呼ばれません。エラーを受け取りたいときは `.acceptingErrors()` を付けます。
+- 組み込みの関数は `BuiltinFunctions` クラスにあり、参考になります。
 
 ---
 
 ## 5. 値を取り出す
 
+`cell.getValue()` は `Value` を返します。`Value` は sealed interface で、種類は次の6つです。
+
 ```java
-Element v = cell.getValue();
-switch (v.getType()) {                    // Element.ElementType
-    case NUMBER:  v.getNumber();  break;  // BigDecimal
-    case STRING:  v.getString();  break;
-    case BOOLEAN: v.getBoolean(); break;
-    case ERROR:   v.getErrorType(); break;// Element.ErrorType
-    case EMPTY:   break;
+switch (cell.getValue()) {
+    case Value.Empty e -> { }
+    case Value.Numeric(BigDecimal n) -> { }          // 数値
+    case Value.Text(String t) -> { }                 // 文字列
+    case Value.Bool(Boolean b) -> { }                // 論理値
+    case Value.DateTime(LocalDateTime dt) -> { }     // 日時（7章）
+    case Value.Error(Value.ErrorKind kind) -> { }    // エラー
 }
 ```
 
-- `getValueString()` は、真偽値なら `"true"` / `"false"` を返します。
-- `getValueString()` は、桁が大きい数を `1.234567890123457E+18` のような指数表記で返すことがあります（#23）。表示するときは `getValue().getNumber().toPlainString()` を使ってください。
+- 種類が分かっているときは `asNumber()`・`asText()`・`asBoolean()`・`asDateTime()`・`asErrorKind()` で取り出せます。**種類が違えば `IllegalStateException` になり、変換はしません**（空を `asNumber()` で読んでも 0 にはなりません）。空やエラーがあり得るときは `switch` を使ってください。
+- `getValueString()` は次の形で返します。
+  - 論理値は `"true"` / `"false"`（小文字。`&` で文字列にしたときの `"TRUE"` とは違う）
+  - エラーは `"#DIVIDE_BY_ZERO!"` のように、`ErrorKind` の名前を `#` と `!` で囲んだ形
+  - 日時は `"2026-05-10T00:00:00.000"`
+  - **数値は、桁が大きいと `"1.234567890123457E+18"` のような指数表記になり、末尾の0も残ります（`50%` → `"0.50"`）**（#23）。表示するときは `getValue().asNumber().toPlainString()` などを使ってください。
+
+### エラーの種類（`Value.ErrorKind`）
+
+| `ErrorKind` | Excel | 起きる場面 |
+|---|---|---|
+| `DIVIDE_BY_ZERO` | `#DIV/0!` | 0で割った |
+| `WRONG_VALUE` | `#VALUE!` | 演算子や関数に合わない種類の値、引数の個数の誤り |
+| `INVALID_REFERENCE` | `#REF!` | 存在しないセルの参照、テーブルの範囲の外 |
+| `UNRECOGNIZED_NAME` | `#NAME?` | 登録されていない関数 |
+| `INVALID_NUMBER` | `#NUM!` | `0^0`、`SQRT(-1)`、日時の範囲の外など |
+| `NOT_AVAILABLE` | `#N/A` | |
+| `CIRCULAR_REFERENCE` | （ない） | 循環参照。Excel は警告を出して前の値を残すが、Picosheet はエラーにする |
+| `INVALID_FORMULA` | （ない） | 式を解析できなかった（`1+`、`1e3`、`g@+1` など） |
+
+エラーはそのまま伝わり、最初に起きたエラーの種類が保たれます（`1/0+1` → `DIVIDE_BY_ZERO`）。
 
 ### 計算の精度
-- シートごとの精度は初期値が `MathContext.DECIMAL64`（有効数字16桁）です。`setNumberValue` で入れた値も、この桁数に丸められます（`1234567890123456789` → `1234567890123457000`）。
-- `sheet.setMathContext(new MathContext(34, RoundingMode.HALF_UP))` のように変更できます。変更するとシート全体が再計算されます。**ただし、シートに `INVALID_FORMULA` のセルが1つでもあると `NullPointerException` が発生します**（#27）。精度は、セルを作る前に設定してください。
-- `0.1+0.2` → `0.3`（誤差は出ません）。`1/3` → `0.3333333333333333`（16桁）。
+- 数値は `BigDecimal` で計算します（`0.1+0.2` → `0.3`）。**Excel と違う点**：Excel は浮動小数点です。
+- シートごとの精度は初期値が `MathContext.DECIMAL64`（有効数字16桁）です（`1/3` → `0.3333333333333333`）。`setNumberValue` で入れた値も、この桁数に丸められます（`1234567890123456789` → `1234567890123457000`）。
+- `sheet.setMathContext(new MathContext(34, RoundingMode.HALF_UP))` のように変更できます。変更するとシート全体が再計算されます。
 
 ---
 
 ## 6. エラーの見つけ方（**重要**）
 
-`sheet.containsErrorCell()` や `getErrorCells()` で見つかるのは、**式を読み取れなかったもの（`INVALID_FORMULA`）だけ**です（#13）。
-計算中に起きたエラー（0除算、存在しないセルの参照、循環参照、引数の誤りなど）は見つかりません。
+`sheet.containsErrorCell()` や `getErrorCells()` で見つかるのは、**式を解析できなかったもの（`INVALID_FORMULA`）だけ**です（#13）。
+計算した結果のエラー（0除算、存在しないセルの参照、循環参照、知らない関数など）は含まれません。
 
 | 例 | 値 | `getStatus()` | `getErrorCells()` に含まれるか |
 |---|---|---|---|
-| `ROUND(1.5)`, `1e3`, `sum(1,2)` | `INVALID_FORMULA` | ERROR | 含まれる |
-| `noSuchCell+1`, `t#R4C1`（範囲外） | `INVALID_REFERENCES` | ERROR | **含まれない** |
+| `1+`、`1e3` | `INVALID_FORMULA` | ERROR | 含まれる |
+| `ROUND(1.5)` | `UNRECOGNIZED_NAME` | ERROR | **含まれない** |
+| `noSuchCell+1`、`t#R4C1`（範囲外） | `INVALID_REFERENCE` | ERROR | **含まれない** |
 | 循環参照 | `CIRCULAR_REFERENCE` | ERROR | **含まれない** |
-| `SUM(g@)`（`g@` の中に `1/0` のセル） | `DIVIDE_BY_ZERO` | ERROR | **含まれない** |
-| `1/0` | `DIVIDE_BY_ZERO` | CALCULATED | **含まれない** |
-| `1/0+1` | `WRONG_VALUE`（元のエラーの種類は失われる、#12） | CALCULATED | **含まれない** |
-| `IF(1, 2, 3)` | `INVALID_PARAMETER` | CALCULATED | **含まれない** |
+| `1/0` | `DIVIDE_BY_ZERO` | ERROR | **含まれない** |
 
-さらに、**エラーが表に出てこないまま計算が進むことがあります**（#11）。
-- `SUM` は、引数に直接書いた式のエラーを無視します。
-- 比較では、エラーと数値を比べると false になります（`IF(1/0>1, 1, 2)` → 2）。
-
-そのため、確かめるときは**必ずすべてのセルの値の型を見てください**。
+計算した結果がエラーなら、`getStatus()` は `ERROR` になります。確かめるときは、**すべてのセルの値が `Value.Error` でないか**を見てください。
 **`sheet.getCells()` にはテーブルの中のセルが含まれない**ので、テーブルは別に調べます（#28）。
 
 ```java
@@ -201,9 +238,8 @@ for (Sheet sh : book.getSheets()) {
         }
     }
     for (Cell c : cells) {
-        if (c.getValueType() == Element.ElementType.ERROR) {
-            System.err.println(c.getFullyQualifiedName() + " " + c.getFormula()
-                    + " -> " + c.getValue().getErrorType());
+        if (c.getValue() instanceof Value.Error(Value.ErrorKind kind)) {
+            System.err.println(c.getFullyQualifiedName() + " " + c.getFormula() + " -> " + kind);
         }
     }
 }
@@ -211,7 +247,44 @@ for (Sheet sh : book.getSheets()) {
 
 ---
 
-## 7. まとめて値を入れる（テーブル・グループ・再計算の停止）
+## 7. 日時
+
+日時は `Value.DateTime`（中身は `LocalDateTime`）で表します。**Excel と違い、日時は数値ではありません**（DESIGN.md の 3.12）。
+
+- 精度はミリ秒、範囲は 0000年〜9999年です。タイムゾーンは持ちません。
+- 日付だけの値も、0時の日時として持ちます。
+
+### 入れ方
+```java
+cell.setDateValue(LocalDate.of(2026, 5, 10));                 // 0時の日時になる
+cell.setDateTimeValue(LocalDateTime.of(2026, 5, 10, 3, 14));  // ミリ秒より細かい部分は切り捨てる
+cell.setValue("2026-05-10 03:14");                            // 文字列から読む
+```
+
+`setValue(String)`（と `TextLoader`・`XMLReader`）が日時として読むのは、**ISO 8601 の次の形だけ**です。省略した部分は月初・0時・0分・0秒で補います。
+
+- `2026-05`、`2026-05-10`
+- `2026-05-10T03`、`2026-05-10T03:14`、`2026-05-10T03:14:04`、`2026-05-10T03:14:04.5`（秒の小数は1〜3桁）
+- `T` の代わりに半角の空白1個も使えます（`2026-05-10 03:14`）。
+
+次のものは日時ではなく**文字列**として入ります：`2026/05/10`、`05-10`（月日だけ）、`12:34`（時刻だけ）、`2026-1-5`、`2026-02-30`（存在しない日付）、タイムゾーン付き（`Z`、`+09:00`）、秒の小数が4桁以上、タブや全角の空白や2個以上の空白で区切ったもの、前後に空白があるもの。
+
+### 計算
+| 式 | 結果 |
+|---|---|
+| 日時 + 数値、数値 + 日時、日時 − 数値 | 日時。数値は日数で、小数の部分は時刻（`d+1.5/24` は1時間30分後） |
+| 日時 − 日時 | 数値（日数。時刻が違えば小数も付く） |
+| 日時 + 日時、数値 − 日時、`*` `/` `^`、単項の `-` | `WRONG_VALUE` |
+| 結果が 0000年〜9999年の外 | `INVALID_NUMBER` |
+
+- 日時どうしは時間の順で比べます。**日時と数値の比較は `WRONG_VALUE`** です。日時と文字列・論理値は、日時を数値の位置に入れて比べます（`d=""` は `FALSE`）。
+- `IF(d, ...)` のように日時を論理値として使うと `WRONG_VALUE` です。`SUM` などに範囲で渡した日時は無視されます。
+- 文字列にすると、いつも `2026-05-10T00:00:00.000` の形です（`d&""`、`getValueString()`）。
+- 日時を作る関数（`DATE`、`TODAY`、`YEAR` など）はまだありません（#20）。式の中の文字列（`"2026-05-10"+1`）も日時として読みません（`WRONG_VALUE`）。
+
+---
+
+## 8. まとめて値を入れる（テーブル・グループ・再計算の停止）
 
 ```java
 Table t = s.addTable("sales#", rowCount, 3);    // 作った時点で sales#R1C1 などのセルができている
@@ -232,11 +305,12 @@ s.addCell("eastTotal").setFormula("SUM(east@)");
 - `recalcDisable()` の間に式を入れたセルは、値が空のまま `getStatus()` が `REQUIRE_CALCULATION` になります。`recalcEnable()` を呼ぶまで値を読まないでください。
 - `t.getCell(0, 0)` のように0を渡すと例外になります。
 - **`Group.addCell(String)` は、セル名をデフォルトシート（最初に追加したシート）から探します**（#29）。2つ目以降のシートでグループを作るときは、`g.addCell(sheet.getCell("x"))` のように `Cell` を渡してください。
-- テーブルの `addRow()` は、呼んでも `getRowSize()` が増えません（#7）。テーブルは最初に必要な大きさで作ってください。
+- テーブルの `addRow()` は、呼んでも `getRowSize()` が増えず、追加したはずの行のセルも使えません（#7）。テーブルは最初に必要な大きさで作ってください。
+- 循環参照は、実際に計算で読んだ参照で判断します。`IF` の使わない側を通る循環は、循環になりません（Excel と同じ）。
 
 ---
 
-## 8. テキストファイルから読み込む（`util.TextLoader`）
+## 9. テキストファイルから読み込む（`util.TextLoader`）
 
 ```
 # 「#」で始まる行はコメント（ただし begincell～endcell の中には書けない）
@@ -259,7 +333,7 @@ endbook
 Book book = new TextLoader().load(new BufferedReader(new FileReader(path)));
 ```
 
-- セルは1行に1つ、`名前=値` の形で書きます。`値` の先頭が `=` なら式になるので、**式の行は `名前==式` になります**。値が数値に見えれば数値、日付に見えれば日付、それ以外は文字列として入ります。
+- セルは1行に1つ、`名前=値` の形で書きます。`値` の先頭が `=` なら式になるので、**式の行は `名前==式` になります**。値が数値に見えれば数値、7章の形の日時なら日時、それ以外は文字列として入ります。
 - テーブルの中のセルは、テーブル名を付けずに `R1C1=...` と書きます（番号は1から）。
 - **`begincell`～`endcell` と `begintable`～`endtable` の中には、空行もコメントも書けません**。書くと `IllegalStateException: No match found` になります（#5）。
 - **シートを2つ以上書いても、セルはすべて最初のシートに入ります**（#8。シート自体は作られます）。複数のシートが必要な場合は、Javaのコードで組み立ててください。
@@ -267,15 +341,14 @@ Book book = new TextLoader().load(new BufferedReader(new FileReader(path)));
 
 ---
 
-## 9. 書く前に確認すること
+## 10. 書く前に確認すること
 
-1. `^` を使う部分は括弧で囲んだか
-2. 関数名を大文字で書いたか
-3. 表にない関数（ROUND / MAX / MIN など）を使っていないか
-4. `true`/`false` で始まるセル名を付けていないか
-5. 文字列リテラルを比較に使っていないか
-6. テーブルの番号は1から数えたか（式でも `getCell(行, 列)` でも）、`R`/`C` は大文字か
-7. グループ・テーブルを、関数の引数以外（演算子など）に書いていないか
-8. 別シートのテーブル・グループを参照していないか。2つ目以降のシートのグループに、セル名で `addCell` していないか
-9. 精度を変えるなら、セルを作る前に `setMathContext` したか
-10. 計算が終わったら、**テーブルの中も含めたすべてのセル**の `getValueType() == ERROR` を確認したか（`getErrorCells()` だけでは足りない）
+1. セル名の大文字と小文字を、定義と参照でそろえたか
+2. 表にない関数（ROUND / MAX / MIN など）を使っていないか。使うなら `book.getFunctions().register(...)` で登録したか
+3. 比較を続けて書いていないか（`1<x<9` ではなく `AND(1<x, x<9)`）
+4. テーブルの番号は1から数えたか（式でも `getCell(行, 列)` でも）、`R`/`C` は大文字か
+5. グループ・テーブルを、関数の引数以外（演算子など）に書いていないか
+6. 2つ目以降のシートのグループに、セル名で `addCell` していないか
+7. 日時を文字列で入れるなら、ISO 8601 の形（`2026-05-10`、`2026-05-10 03:14`）にしたか。日時と数値を比べていないか
+8. 数値を表示するときに `getValueString()` ではなく `asNumber().toPlainString()` を使ったか
+9. 計算が終わったら、**テーブルの中も含めたすべてのセル**が `Value.Error` でないかを確認したか（`getErrorCells()` だけでは足りない）
