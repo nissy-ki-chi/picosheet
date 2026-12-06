@@ -19,7 +19,6 @@ package test;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.text.SimpleDateFormat;
 
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.Cell;
@@ -550,36 +549,137 @@ public class CalculationTest extends TestCase {
 	 * RPN で計算していたときの日付の計算(ミリ秒で足し引きして日付にする)。<br>
 	 * TODO: 日付の型(DESIGN.md 4.1)を決めたら、決めた計算の決まりに合わせて書き直し、名前を test で始めて動かす
 	 */
-	public void pendingTestDateCalculation() {
-		sheet.addCell("dateCell1").setValue("2014/05/25 12:00:00");
-		sheet.addCell("dateCell2").setValue("1:23:45");
+	/**
+	 * 日時の計算は加減算だけ。数値は日数で、小数の部分は時刻(DESIGN.md 3.12)
+	 */
+	public void testDateCalculation() {
+		sheet.addCell("d1").setValue("2014-05-25T12:00:00");
+		sheet.addCell("d2").setValue("2014-05-26 18:00");
+		sheet.addCell("day").setValue("2026-05-10");
+		sheet.addCell("emptyCell");
 
-		cell.setFormula("dateCell1 + dateCell2");
-		assertTrue(cell.getValue() instanceof Value.Date);
-		assertEquals("2014/05/25 13:23:45", cell.getValueString());
-		cell.setFormula("dateCell1 - dateCell2");
-		assertTrue(cell.getValue() instanceof Value.Date);
-		assertEquals("2014/05/25 10:36:15", cell.getValueString());
+		// 日時 ± 数値 は日時
+		assertDateTime("2014-05-26T12:00:00.000", "d1 + 1");
+		assertDateTime("2014-05-26T12:00:00.000", "1 + d1");
+		assertDateTime("2014-05-24T12:00:00.000", "d1 - 1");
+		assertDateTime("2014-05-25T13:00:00.000", "d1 + 1/24");
+		assertDateTime("2014-05-25T13:30:00.000", "d1 + 1.5/24");
+		assertDateTime("2014-05-25T12:00:01.000", "d1 + 1/86400");
+		assertDateTime("2014-05-25T12:00:00.001", "d1 + 1/86400000");
+		// ミリ秒より細かい部分は丸める
+		assertDateTime("2014-05-25T12:00:00.001", "d1 + 0.6/86400000");
+		assertDateTime("2014-05-25T12:00:00.000", "d1 + 0.4/86400000");
+		assertDateTime("2026-05-10T02:24:00.000", "day + 0.1");
+		assertDateTime("2026-05-09T21:36:00.000", "day - 0.1");
+		// 数値に変換できる値も足せる
+		assertDateTime("2014-05-26T12:00:00.000", "d1 + \"1\"");
+		assertDateTime("2014-05-26T12:00:00.000", "d1 + TRUE");
+		assertDateTime("2014-05-25T12:00:00.000", "d1 + emptyCell");
+		assertDateTime("2014-05-25T12:00:00.000", "+d1");
+		assertError(ErrorKind.WRONG_VALUE, "d1 + \"a\"");
 
-		sheet.getCell("dateCell1").setValue("2014/05/25 12:00:00");
-		sheet.getCell("dateCell2").setFormula("2*3600*1000");
-		cell.setFormula("dateCell1 + dateCell2");
-		assertTrue(cell.getValue() instanceof Value.Date);
-		assertEquals("2014/05/25 14:00:00", cell.getValueString());
+		// 日時 - 日時 は日数
+		cell.setFormula("d2 - d1");
+		assertEquals(0, new BigDecimal("1.25").compareTo(cell.getValue().asNumber()));
+		cell.setFormula("d1 - d2");
+		assertEquals(0, new BigDecimal("-1.25").compareTo(cell.getValue().asNumber()));
+		cell.setFormula("d1 - d1");
+		assertEquals(0, BigDecimal.ZERO.compareTo(cell.getValue().asNumber()));
+		cell.setFormula("(d2 - d1) * 24");
+		assertEquals(0, new BigDecimal("30").compareTo(cell.getValue().asNumber()));
 
-		sheet.getCell("dateCell2").setFormula("3*365*24*3600*1000");
-		assertTrue(cell.getValue() instanceof Value.Date);
-		assertEquals("2017/05/24 12:00:00", cell.getValueString());
+		// ほかの算術演算は #VALUE!
+		assertError(ErrorKind.WRONG_VALUE, "d1 + d2");
+		assertError(ErrorKind.WRONG_VALUE, "1 - d1");
+		assertError(ErrorKind.WRONG_VALUE, "d1 * 2");
+		assertError(ErrorKind.WRONG_VALUE, "d1 / 2");
+		assertError(ErrorKind.WRONG_VALUE, "d1 ^ 2");
+		assertError(ErrorKind.WRONG_VALUE, "-d1");
+		assertError(ErrorKind.WRONG_VALUE, "d1%");
+		// 式の中の文字列は日時として読まない
+		assertError(ErrorKind.WRONG_VALUE, "\"2014-05-25\" + 1");
 
-		sheet.addCell("dateCell3").setValue("00:15:00.123");
-		sheet.getCell("dateCell2").setFormula("dateCell3 * 3");
-		assertTrue(cell.getValue() instanceof Value.Date);
-		assertEquals("2014/05/25 12:45:00.369", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
+		// 扱える範囲の外は #NUM!
+		sheet.addCell("last").setValue("9999-12-31T23:59:59.999");
+		sheet.addCell("first").setValue("0000-01-01");
+		assertError(ErrorKind.INVALID_NUMBER, "last + 1/86400000");
+		assertError(ErrorKind.INVALID_NUMBER, "first - 1/86400000");
+		assertError(ErrorKind.INVALID_NUMBER, "d1 + 10^20");
+		cell.setFormula("last - first");
+		assertTrue(cell.getValue() instanceof Value.Numeric);
 
-		sheet.addCell("dateCell3").setValue("00:40:00.040");
-		sheet.getCell("dateCell2").setFormula("dateCell3 / -2");
-		assertTrue(cell.getValue() instanceof Value.Date);
-		assertEquals("2014/05/25 11:39:59.980", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
+		// & は決まった形の文字列
+		cell.setFormula("d1 & \"\"");
+		assertEquals("2014-05-25T12:00:00.000", cell.getValue().asText());
+		cell.setFormula("\"day:\" & day");
+		assertEquals("day:2026-05-10T00:00:00.000", cell.getValue().asText());
+
+		// 参照先が変われば計算し直す
+		cell.setFormula("d1 + 1");
+		sheet.getCell("d1").setValue("2020-02-28");
+		assertEquals("2020-02-29T00:00:00.000", cell.getValueString());
+	}
+
+	/**
+	 * 日時どうしは時間の順。日時は 数値 < 文字列 < 論理値 の数値の位置。日時と数値の比較は #VALUE!(DESIGN.md 3.12)
+	 */
+	public void testDateComparison() {
+		sheet.addCell("d1").setValue("2014-05-25T12:00:00");
+		sheet.addCell("d2").setValue("2014-05-26");
+		sheet.addCell("d3").setValue("2014-05-25 12:00:00.000");
+		sheet.addCell("emptyCell");
+
+		assertBool(true, "d1 < d2");
+		assertBool(false, "d1 > d2");
+		assertBool(true, "d1 = d3");
+		assertBool(false, "d1 <> d3");
+		assertBool(true, "d1 <= d3");
+		assertBool(true, "d1 + 1 > d2");
+		assertBool(true, "d1 < \"a\"");
+		assertBool(true, "d1 < \"\"");
+		assertBool(false, "d1 = \"\"");
+		assertBool(true, "d1 < TRUE");
+		assertBool(true, "\"a\" > d1");
+		assertBool(false, "d1 = emptyCell");
+		assertBool(true, "emptyCell < d1");
+		assertBool(true, "d1 > emptyCell");
+
+		assertError(ErrorKind.WRONG_VALUE, "d1 < 1");
+		assertError(ErrorKind.WRONG_VALUE, "1 = d1");
+		assertError(ErrorKind.WRONG_VALUE, "d1 <> 0");
+	}
+
+	/**
+	 * 日時は数値にも論理値にも変換しない(DESIGN.md 3.12)
+	 */
+	public void testDateInFunctions() {
+		sheet.addCell("d1").setValue("2014-05-25T12:00:00");
+		assertError(ErrorKind.WRONG_VALUE, "IF(d1, 1, 2)");
+		assertError(ErrorKind.WRONG_VALUE, "NOT(d1)");
+		assertError(ErrorKind.WRONG_VALUE, "ABS(d1)");
+		// 範囲(セルの参照も含む)の中では、文字列と同じく無視する
+		cell.setFormula("SUM(d1, 1)");
+		assertEquals(0, BigDecimal.ONE.compareTo(cell.getValue().asNumber()));
+		assertError(ErrorKind.DIVIDE_BY_ZERO, "AVERAGE(d1)");
+		// 日時を返す関数はそのまま通す
+		cell.setFormula("IF(TRUE, d1, 0)");
+		assertEquals("2014-05-25T12:00:00.000", cell.getValueString());
+	}
+
+	private void assertDateTime(String expected, String formula) {
+		cell.setFormula(formula);
+		assertTrue(formula + " -> " + cell.getValue(), cell.getValue() instanceof Value.DateTime);
+		assertEquals(formula, expected, cell.getValueString());
+	}
+
+	private void assertError(ErrorKind expected, String formula) {
+		cell.setFormula(formula);
+		assertEquals(formula, new Value.Error(expected), cell.getValue());
+	}
+
+	private void assertBool(boolean expected, String formula) {
+		cell.setFormula(formula);
+		assertEquals(formula, new Value.Bool(expected), cell.getValue());
 	}
 
 	public void testFunctionCalculation() throws Exception {

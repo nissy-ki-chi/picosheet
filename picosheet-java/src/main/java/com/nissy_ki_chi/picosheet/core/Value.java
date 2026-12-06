@@ -17,6 +17,7 @@
 package com.nissy_ki_chi.picosheet.core;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
@@ -68,15 +69,15 @@ public sealed interface Value {
 	}
 
 	/**
-	 * 日時を返します。日付の型は未決定です(DESIGN.md 4.1)。
+	 * 日時を返します。
 	 * @return 日時
 	 * @throws IllegalStateException 日時でない場合
 	 */
-	default java.util.Date asDate() {
-		if (this instanceof Date(java.util.Date value)) {
+	default LocalDateTime asDateTime() {
+		if (this instanceof DateTime(LocalDateTime value)) {
 			return value;
 		}
-		throw new IllegalStateException("Not a date: " + this);
+		throw new IllegalStateException("Not a date-time: " + this);
 	}
 
 	/**
@@ -124,9 +125,23 @@ public sealed interface Value {
 		}
 	}
 
-	record Date(java.util.Date value) implements Value {
-		public Date {
-			Objects.requireNonNull(value, "Date value cannot be null");
+	/**
+	 * 日時を表します(DESIGN.md 3.12)。<br>
+	 * 日付だけの値も、0時の日時として持ちます。精度はミリ秒で、タイムゾーンは持ちません。
+	 * 扱える範囲は 0000-01-01T00:00:00.000 から 9999-12-31T23:59:59.999 までです。
+	 */
+	record DateTime(LocalDateTime value) implements Value {
+		/**
+		 * @throws IllegalArgumentException ミリ秒より細かい値を持つ場合や、扱える範囲の外の場合
+		 */
+		public DateTime {
+			Objects.requireNonNull(value, "DateTime value cannot be null");
+			if (value.getNano() % 1_000_000 != 0) {
+				throw new IllegalArgumentException("DateTime value must not be finer than milliseconds: " + value);
+			}
+			if (!DateTimes.isInRange(value)) {
+				throw new IllegalArgumentException("DateTime value is out of range: " + value);
+			}
 		}
 	}
 

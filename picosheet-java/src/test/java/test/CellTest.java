@@ -17,8 +17,8 @@
 package test;
 
 import java.math.BigDecimal;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.Cell;
@@ -151,45 +151,67 @@ public class CellTest extends TestCase {
 		assertEquals(cell.getSheet(), sheet);
 	}
 
+	/**
+	 * ISO 8601 の決まった形だけを日時として読み、いつも同じ形で書く(DESIGN.md 3.12)
+	 */
 	public void testGetDate() {
-		cell.setValue("2014/01/01 12:34:56.123");
-		assertEquals("2014/01/01 12:34:56.123", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
-		cell.setValue("2014/01/01 12:34:56");
-		assertEquals("2014/01/01 12:34:56", cell.getValueString());
-		cell.setValue("2014/01/01 12:34");
-		assertEquals("2014/01/01 12:34:00", cell.getValueString());
-		cell.setValue("2014/01/01 12");
-		assertEquals("2014/01/01 12:00:00", cell.getValueString());
-		cell.setValue("2014/01/01");
-		assertEquals("2014/01/01 00:00:00", cell.getValueString());
-		cell.setValue("12:34:56.123");
-		assertEquals("1970/01/01 12:34:56", cell.getValueString());
-		cell.setValue("12:34:56");
-		assertEquals("1970/01/01 12:34:56", cell.getValueString());
-		cell.setValue("12:34");
-		assertEquals("1970/01/01 12:34:00", cell.getValueString());
-		cell.setValue("1953/01/01 22:32:42.456");
-		assertEquals("1953/01/01 22:32:42.456", new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
+		cell.setValue("2014-01-01T12:34:56.123");
+		assertEquals(LocalDateTime.of(2014, 1, 1, 12, 34, 56, 123_000_000), cell.getValue().asDateTime());
+		assertEquals("2014-01-01T12:34:56.123", cell.getValueString());
+		// 省略した部分は、月初・0時・0分・0秒・.000 で補う
+		assertDateTime("2014-01-01T12:34:56", "2014-01-01T12:34:56.000");
+		assertDateTime("2014-01-01T12:34", "2014-01-01T12:34:00.000");
+		assertDateTime("2014-01-01T12", "2014-01-01T12:00:00.000");
+		assertDateTime("2014-01-01", "2014-01-01T00:00:00.000");
+		assertDateTime("2014-01", "2014-01-01T00:00:00.000");
+		// 秒の小数は1～3桁
+		assertDateTime("2014-01-01T12:34:56.5", "2014-01-01T12:34:56.500");
+		assertDateTime("2014-01-01T12:34:56.05", "2014-01-01T12:34:56.050");
+		// T の代わりに半角の空白1個
+		assertDateTime("2014-01-01 12:34:56.123", "2014-01-01T12:34:56.123");
+		assertDateTime("1953-01-01 22:32:42.456", "1953-01-01T22:32:42.456");
+		assertDateTime("0000-01-01", "0000-01-01T00:00:00.000");
+		assertDateTime("9999-12-31T23:59:59.999", "9999-12-31T23:59:59.999");
+		// 閏日
+		assertDateTime("2024-02-29", "2024-02-29T00:00:00.000");
 
-		cell.setValue("2014-01-01 12:34:56.123");
-		assertEquals("2014-01-01 12:34:56.123", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
-		cell.setValue("2014-01-01 12:34:56");
-		assertEquals("2014/01/01 12:34:56", cell.getValueString());
-		cell.setValue("2014-01-01 12:34");
-		assertEquals("2014/01/01 12:34:00", cell.getValueString());
-		cell.setValue("2014-01-01 12");
-		assertEquals("2014/01/01 12:00:00", cell.getValueString());
-		cell.setValue("2014-01-01");
-		assertEquals("2014/01/01 00:00:00", cell.getValueString());
-		cell.setValue("12:34:56.123");
-		assertEquals("1970/01/01 12:34:56", cell.getValueString());
-		cell.setValue("12:34:56");
-		assertEquals("1970/01/01 12:34:56", cell.getValueString());
-		cell.setValue("12:34");
-		assertEquals("1970/01/01 12:34:00", cell.getValueString());
-		cell.setValue("1953-01-01 22:32:42.456");
-		assertEquals("1953-01-01 22:32:42.456", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS").format(cell.getValue().asDate()));
+		// 日時として読まない形は文字列になる
+		assertText("2014/01/01");
+		assertText("2014/01/01 12:34:56");
+		assertText("05-10");
+		assertText("12:34");
+		assertText("12:34:56.123");
+		assertText("2014-1-1");
+		assertText("20140101T123456");
+		assertText("2014-01-01T12:34:56Z");
+		assertText("2014-01-01T12:34:56+09:00");
+		assertText("2014-01-01T12:34:56.1234");
+		assertText("2014-01-01T24:00");
+		assertText("2014-02-30");
+		assertText("2023-02-29");
+		assertText("2014-13-01");
+		assertText("2014-01-01	12:34");
+		assertText("2014-01-01　12:34");
+		assertText("2014-01-01  12:34");
+		assertText(" 2014-01-01");
+		assertText("2014-01-01 ");
+		assertText("2014-W01-1");
+		assertText("2014-001");
+		// 年だけは数値
+		cell.setValue("2014");
+		assertEquals(new BigDecimal("2014"), cell.getValue().asNumber());
+	}
 
+	private void assertDateTime(String input, String expected) {
+		cell.setValue(input);
+		assertTrue(input, cell.getValue() instanceof Value.DateTime);
+		assertEquals(input, expected, cell.getValueString());
+		assertEquals(input, CellType.DATE, cell.getCellType());
+	}
+
+	private void assertText(String input) {
+		cell.setValue(input);
+		assertEquals(input, new Value.Text(input), cell.getValue());
 	}
 
 	public void testGetValue() {
@@ -286,14 +308,45 @@ public class CellTest extends TestCase {
 	}
 
 	public void testSetDateValue() {
-		Date date1 = new Date();
-		Date date2 = new Date(date1.getTime());
-		cell.setDateValue(date1);
-		assertTrue(cell.getValue() instanceof Value.Date);
-		assertEquals(date1, cell.getValue().asDate());
-		assertEquals(date2, cell.getValue().asDate());
-		assertEquals(new SimpleDateFormat("yyyy/MM/dd HH:mm:ss").format(date1), cell.getValueString());
+		cell.setDateValue(LocalDate.of(2026, 5, 10));
+		assertEquals(LocalDateTime.of(2026, 5, 10, 0, 0), cell.getValue().asDateTime());
+		assertEquals("2026-05-10T00:00:00.000", cell.getValueString());
+		assertEquals(CellType.DATE, cell.getCellType());
 
+		// ミリ秒より細かい部分は切り捨てる
+		cell.setDateTimeValue(LocalDateTime.of(2026, 5, 10, 3, 14, 4, 123_456_789));
+		assertEquals(LocalDateTime.of(2026, 5, 10, 3, 14, 4, 123_000_000), cell.getValue().asDateTime());
+		assertEquals("2026-05-10T03:14:04.123", cell.getValueString());
+
+		// 範囲の外は例外。セルの値は変わらない
+		try {
+			cell.setDateTimeValue(LocalDateTime.of(10000, 1, 1, 0, 0));
+			fail();
+		} catch (IllegalArgumentException e) {
+			// OK
+		}
+		try {
+			cell.setDateValue(LocalDate.of(-1, 12, 31));
+			fail();
+		} catch (IllegalArgumentException e) {
+			// OK
+		}
+		assertEquals("2026-05-10T03:14:04.123", cell.getValueString());
+	}
+
+	public void testDateTimeValueRejectsInvalid() {
+		try {
+			new Value.DateTime(LocalDateTime.of(2026, 5, 10, 0, 0, 0, 1));
+			fail();
+		} catch (IllegalArgumentException e) {
+			// OK
+		}
+		try {
+			new Value.DateTime(LocalDateTime.of(10000, 1, 1, 0, 0));
+			fail();
+		} catch (IllegalArgumentException e) {
+			// OK
+		}
 	}
 
 	public void testEquals() {
@@ -377,32 +430,14 @@ public class CellTest extends TestCase {
 		c1.setValue("あいうえお");
 		assertEquals(CellType.STRING, c1.getCellType());
 
-		c1.setValue("2014/01/01 12:34:56:123");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("2014-01-01 12:34:56:123");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("2014/01/01 12:34:56");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("2014-01-01 12:34:56");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("2014/01/01 12:34");
+		c1.setValue("2014-01-01T12:34:56.123");
 		assertEquals(CellType.DATE, c1.getCellType());
 		c1.setValue("2014-01-01 12:34");
 		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("2014/01/01 12");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("2014-01-01 12");
-		assertEquals(CellType.DATE, c1.getCellType());
 		c1.setValue("2014/01/01");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("2014-01-01");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("12:34:56.123");
-		assertEquals(CellType.DATE, c1.getCellType());
-		c1.setValue("12:34:56");
-		assertEquals(CellType.DATE, c1.getCellType());
+		assertEquals(CellType.STRING, c1.getCellType());
 		c1.setValue("12:34");
-		assertEquals(CellType.DATE, c1.getCellType());
+		assertEquals(CellType.STRING, c1.getCellType());
 
 	}
 

@@ -488,9 +488,9 @@ class FormulaParser {
 					case Value.Numeric numeric -> numeric.value().toPlainString();
 					case Value.Text text -> "\"" + text.value() + "\"";
 					case Value.Bool bool -> bool.value().toString().toUpperCase();
-					case Value.Date date -> date.value().toString();
 					case Value.Empty empty -> "";
-					// 式の中にエラー値は書けないので、字句がエラー値を持つことはない
+					// 式の中に日時やエラー値は書けないので、字句が持つことはない
+					case Value.DateTime dateTime -> throw new AssertionError("Token cannot hold a date-time: " + dateTime);
 					case Value.Error error -> throw new AssertionError("Token cannot hold an error: " + error);
 				};
 			};

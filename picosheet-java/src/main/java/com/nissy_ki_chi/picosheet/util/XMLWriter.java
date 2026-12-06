@@ -16,7 +16,6 @@
  */
 package com.nissy_ki_chi.picosheet.util;
 
-import java.text.SimpleDateFormat;
 import java.util.Arrays;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -38,11 +37,6 @@ import com.nissy_ki_chi.picosheet.core.Table;
  *
  */
 public class XMLWriter {
-
-	/**
-	 * Dateタイプセルの出力フォーマット
-	 */
-	private static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSSS");
 
 	/**
 	 * このオブジェクトを初期化します。
@@ -195,7 +189,8 @@ public class XMLWriter {
 			break;
 		case DATE:
 			cellType = "date";
-			cellValue = DATE_FORMAT.format(cell.getValue().asDate());
+			// 日時の形は Cell.setValue(String) で読める形(DESIGN.md 3.12)
+			cellValue = cell.getValueString();
 			break;
 		case FORMULA:
 			cellType = "formula";

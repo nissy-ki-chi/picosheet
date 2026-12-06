@@ -5,7 +5,7 @@
 <cell name="cell2" type="num"><![CDATA[1234.56]]></cell>
 <cell name="cell3" type="num"><![CDATA[100]]></cell>
 <cell name="cell4" type="formula"><![CDATA[=cell2+cell3]]></cell>
-<cell name="cell5" type="date"><![CDATA[2014/05/24 23:06:00.0000]]></cell>
+<cell name="cell5" type="date"><![CDATA[2014-05-24T23:06:00.000]]></cell>
 <cell name="mySummary" type="formula"><![CDATA[=sum(myGroup@)]]></cell>
 <table col="3" name="newTable#" row="5">
 <row num="0">

@@ -5,7 +5,7 @@
 		<cell name="cell2" type="num">1234.56</cell>
 		<cell name="cell3" type="num">100</cell>
 		<cell name="cell4" type="formula">=cell2+cell3</cell>
-		<cell name="cell5" type="date">2014/05/24 23:06:00</cell>
+		<cell name="cell5" type="date">2014-05-24T23:06:00</cell>
 		<cell name="mySummary">=sum(myGroup@)</cell>
 		<table name="newTable#" row="5" col="3">
 			<row num="1">

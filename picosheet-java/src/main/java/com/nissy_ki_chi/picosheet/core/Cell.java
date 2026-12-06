@@ -17,9 +17,10 @@
 package com.nissy_ki_chi.picosheet.core;
 
 import java.math.BigDecimal;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 
@@ -203,7 +204,7 @@ public abstract class Cell implements Comparable<Cell> {
 		return switch (_value) {
 			case Value.Empty empty -> "";
 			case Value.Bool(Boolean bool) -> bool.toString();
-			case Value.Date(Date date) -> Element.DEFAULT_DATETIME_FORMAT.format(date);
+			case Value.DateTime(LocalDateTime dateTime) -> DateTimes.format(dateTime);
 			// エラーの種類の名前を # と ! で囲む(DESIGN.md 3.11)
 			case Value.Error(Value.ErrorKind kind) -> "#" + kind.name() + "!";
 			case Value.Numeric(BigDecimal number) -> number.toString();
@@ -287,19 +288,14 @@ public abstract class Cell implements Comparable<Cell> {
 			setNumberValue(value);
 		} else if (isFormulaString(value)){
 			setFormula(value);
-		} else if (isDateString(value)) {
-			Date parsedDate = null;
-			for (SimpleDateFormat sdf : Element.READABLE_DATETIME_FORMATS) {
-				try {
-					parsedDate = sdf.parse(value);
-				} catch (ParseException e) {
-					continue;
-				}
-				setDateValue(parsedDate);
-				break;
-			}
 		} else {
-			setStringValue(value);
+			// ISO 8601 の決まった形だけを日時として読む(DESIGN.md 3.12)
+			Optional<LocalDateTime> dateTime = DateTimes.parse(value);
+			if (dateTime.isPresent()) {
+				setDateTimeValue(dateTime.get());
+			} else {
+				setStringValue(value);
+			}
 		}
 		// TODO:数値と式以外にも判断できないといけない
 
@@ -377,25 +373,6 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
-	 * 文字列が日付形式かどうかを返します
-	 * @param dateString チェックする文字列
-	 * @return 文字列が日付形式の場合true、そうでない場合false
-	 */
-	private boolean isDateString(String dateString) {
-		boolean isDateString = false;
-		for (SimpleDateFormat sdf : Element.READABLE_DATETIME_FORMATS) {
-			try {
-				sdf.parse(dateString);
-			} catch (ParseException e) {
-				continue;
-			}
-			isDateString = true;
-			break;
-		}
-		return isDateString;
-	}
-
-	/**
 	 * セルに数値をセットします
 	 *
 	 * @param numString
@@ -470,18 +447,31 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
-	 * セルに日付をセットします
+	 * セルに日付をセットします。0時の日時として持ちます(DESIGN.md 3.12)。
 	 * @param date セルの値
 	 * @return このセルオブジェクトへの参照
+	 * @throws IllegalArgumentException 0000年から9999年の範囲の外の場合
 	 */
-	public Cell setDateValue(Date date) {
+	public Cell setDateValue(LocalDate date) {
+		return setDateTimeValue(date.atStartOfDay());
+	}
+
+	/**
+	 * セルに日時をセットします。ミリ秒より細かい部分は切り捨てます(DESIGN.md 3.12)。
+	 * @param dateTime セルの値
+	 * @return このセルオブジェクトへの参照
+	 * @throws IllegalArgumentException 0000年から9999年の範囲の外の場合
+	 */
+	public Cell setDateTimeValue(LocalDateTime dateTime) {
+		// 範囲の外なら、セルを変える前に例外にする
+		Value value = new Value.DateTime(dateTime.truncatedTo(ChronoUnit.MILLIS));
 		// セルのタイプを日付型にセット
 		this._cellType = CellType.DATE;
 		// このセルが行っていたセル参照をすべて削除
 		removeReferenceFromResolver();
 
-		// 値をセット(日付の型は未決定。DESIGN.md 4.1)
-		this._value = new Value.Date(date);
+		// 値をセット
+		this._value = value;
 
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);

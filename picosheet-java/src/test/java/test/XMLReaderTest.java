@@ -16,6 +16,8 @@
  */
 package test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -34,6 +36,8 @@ import junit.framework.TestCase;
 import org.w3c.dom.Document;
 
 import com.nissy_ki_chi.picosheet.core.Book;
+import com.nissy_ki_chi.picosheet.core.Cell;
+import com.nissy_ki_chi.picosheet.core.Value;
 import com.nissy_ki_chi.picosheet.util.XMLReader;
 import com.nissy_ki_chi.picosheet.util.XMLWriter;
 
@@ -89,6 +93,24 @@ public class XMLReaderTest extends TestCase {
 		}
 		System.out.println(document);
 
+	}
+
+	/**
+	 * 日時は ISO 8601 の形で書き出し、読み直すと同じ値に戻る(DESIGN.md 3.12)
+	 */
+	public void testDateRoundTrip() throws Exception {
+		// XMLReaderTest_input2.xml は、テーブルを読むところで例外になるので使わない(日時とは別の問題)
+		for (String input : new String[] { "src/test/resources/XMLReaderTest_input1.xml" }) {
+			Book book = new XMLReader().read(new FileInputStream(input));
+			Cell cell5 = book.getSheet("sheet1").getCell("cell5");
+			assertTrue(input, cell5.getValue() instanceof Value.DateTime);
+			assertEquals(input, "2014-05-24T23:06:00.000", cell5.getValueString());
+
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			TransformerFactory.newInstance().newTransformer().transform(new DOMSource(new XMLWriter().write(book)), new StreamResult(out));
+			Book reread = new XMLReader().read(new ByteArrayInputStream(out.toByteArray()));
+			assertEquals(input, cell5.getValue(), reread.getSheet("sheet1").getCell("cell5").getValue());
+		}
 	}
 
 }

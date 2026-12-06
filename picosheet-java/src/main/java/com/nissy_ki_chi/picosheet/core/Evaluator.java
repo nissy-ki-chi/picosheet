@@ -18,6 +18,7 @@ package com.nissy_ki_chi.picosheet.core;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -287,6 +288,9 @@ final class Evaluator {
 	 * 算術演算を計算します。
 	 */
 	private Value arithmetic(Expr.Binary.BinaryOperatorType operatorType, Value left, Value right) {
+		if (left instanceof Value.DateTime || right instanceof Value.DateTime) {
+			return dateTimeArithmetic(operatorType, left, right);
+		}
 		Value leftNumber = toNumeric(left);
 		if (!(leftNumber instanceof Value.Numeric(BigDecimal l))) {
 			return leftNumber;
@@ -308,6 +312,44 @@ final class Evaluator {
 			// MathContext の精度が0(無制限)で割り切れない場合や、指数が大きすぎる場合
 			return INVALID_NUMBER;
 		}
+	}
+
+	/**
+	 * 日時を含む算術演算を計算します(DESIGN.md 3.12)。<br>
+	 * 日時 ± 数値と 数値 + 日時 は日時(数値は日数)、日時 - 日時 は日数になります。
+	 * ほかの演算(日時 + 日時、数値 - 日時、* / ^)は #VALUE! です。
+	 */
+	private Value dateTimeArithmetic(Expr.Binary.BinaryOperatorType operatorType, Value left, Value right) {
+		try {
+			return switch (operatorType) {
+				case PLUS -> switch (left) {
+					case Value.DateTime(LocalDateTime l) when !(right instanceof Value.DateTime) -> plusDays(l, right, false);
+					case Value.DateTime l -> WRONG_VALUE;
+					default -> plusDays(((Value.DateTime) right).value(), left, false);
+				};
+				case MINUS -> switch (left) {
+					case Value.DateTime(LocalDateTime l) when right instanceof Value.DateTime(LocalDateTime r) ->
+							new Value.Numeric(DateTimes.daysBetween(l, r, _mc));
+					case Value.DateTime(LocalDateTime l) -> plusDays(l, right, true);
+					default -> WRONG_VALUE;
+				};
+				default -> WRONG_VALUE;
+			};
+		} catch (ArithmeticException e) {
+			// MathContext の精度が0(無制限)で、日数が割り切れない場合
+			return INVALID_NUMBER;
+		}
+	}
+
+	/**
+	 * 日時に、数値に変換した値を日数として足します(subtract なら引きます)。
+	 */
+	private static Value plusDays(LocalDateTime dateTime, Value days, boolean subtract) {
+		Value number = toNumeric(days);
+		if (!(number instanceof Value.Numeric(BigDecimal n))) {
+			return number;
+		}
+		return DateTimes.plusDays(dateTime, subtract ? n.negate() : n);
 	}
 
 	/**
@@ -370,12 +412,13 @@ final class Evaluator {
 
 	/**
 	 * 比較演算を計算します。<br>
-	 * Excel と同じく、種類の違う値は 数値 < 文字列 < 論理値 の順に比べます。
-	 * 空は、相手の種類の 0、""、FALSE として比べます。文字列は大文字と小文字を区別しません。
+	 * Excel と同じく、種類の違う値は 数値 < 文字列 < 論理値 の順に比べます。日時は数値の位置に入れます。
+	 * 空は、相手の種類の 0、""、FALSE として比べ、日時とは、どの日時よりも小さい値として比べます。
+	 * 文字列は大文字と小文字を区別しません。日時と数値の比較は #VALUE! です(DESIGN.md 3.12)。
 	 */
 	private static Value comparison(Expr.Binary.BinaryOperatorType operatorType, Value left, Value right) {
-		// TODO: 日付の比較は、日付の型(DESIGN.md 4.1)を決めてから作る
-		if (left instanceof Value.Date || right instanceof Value.Date) {
+		if ((left instanceof Value.DateTime && right instanceof Value.Numeric)
+				|| (left instanceof Value.Numeric && right instanceof Value.DateTime)) {
 			return WRONG_VALUE;
 		}
 		int c = compare(left, right);
@@ -392,11 +435,18 @@ final class Evaluator {
 	}
 
 	/**
-	 * 2つの値を比べます。エラーと日付は渡されない前提です。
+	 * 2つの値を比べます。エラーと、日時と数値の組は渡されない前提です。
 	 */
 	private static int compare(Value left, Value right) {
 		if (left instanceof Value.Empty && right instanceof Value.Empty) {
 			return 0;
+		}
+		// 空は、どの日時よりも小さい(Excel で空を0として比べた結果と同じ)
+		if (left instanceof Value.Empty && right instanceof Value.DateTime) {
+			return -1;
+		}
+		if (left instanceof Value.DateTime && right instanceof Value.Empty) {
+			return 1;
 		}
 		if (left instanceof Value.Empty) {
 			left = emptyAs(right);
@@ -413,6 +463,7 @@ final class Evaluator {
 			case Value.Numeric(BigDecimal l) -> l.compareTo(((Value.Numeric) right).value());
 			case Value.Text(String l) -> l.compareToIgnoreCase(((Value.Text) right).value());
 			case Value.Bool(Boolean l) -> l.compareTo(((Value.Bool) right).value());
+			case Value.DateTime(LocalDateTime l) -> l.compareTo(((Value.DateTime) right).value());
 			default -> throw new AssertionError("Unexpected value: " + left);
 		};
 	}
@@ -430,11 +481,12 @@ final class Evaluator {
 	}
 
 	/**
-	 * 種類の違う値を比べるときの順番です(数値 < 文字列 < 論理値)。
+	 * 種類の違う値を比べるときの順番です(数値 < 文字列 < 論理値)。日時は数値と同じ順番です。
 	 */
 	private static int rank(Value value) {
 		return switch (value) {
 			case Value.Numeric n -> 0;
+			case Value.DateTime d -> 0;
 			case Value.Text t -> 1;
 			case Value.Bool b -> 2;
 			default -> throw new AssertionError("Unexpected value: " + value);
@@ -451,8 +503,8 @@ final class Evaluator {
 			case Value.Empty empty -> ZERO;
 			case Value.Bool(Boolean b) -> b ? ONE : ZERO;
 			case Value.Text(String text) -> parseNumber(text);
-			// TODO: 日付の計算は、日付の型(DESIGN.md 4.1)を決めてから作る
-			case Value.Date date -> WRONG_VALUE;
+			// 日時は数値として扱わない(DESIGN.md 3.12)
+			case Value.DateTime dateTime -> WRONG_VALUE;
 			case Value.Error error -> error;
 		};
 	}
@@ -468,6 +520,7 @@ final class Evaluator {
 	/**
 	 * 値を文字列に変換します。変換できなければ Value.Error を返します。<br>
 	 * 数値は指数表記を使わず、末尾の0を付けません(1.50 は "1.5")。論理値は "TRUE" か "FALSE" にします。
+	 * 日時は 2026-05-10T00:00:00.000 の形にします(DESIGN.md 3.12)。
 	 */
 	static Value toText(Value value) {
 		return switch (value) {
@@ -475,8 +528,7 @@ final class Evaluator {
 			case Value.Empty empty -> new Value.Text("");
 			case Value.Numeric(BigDecimal number) -> new Value.Text(number.stripTrailingZeros().toPlainString());
 			case Value.Bool(Boolean b) -> new Value.Text(b ? "TRUE" : "FALSE");
-			// TODO: 日付の文字列は、日付の型(DESIGN.md 4.1)を決めてから作る
-			case Value.Date date -> WRONG_VALUE;
+			case Value.DateTime(LocalDateTime dateTime) -> new Value.Text(DateTimes.format(dateTime));
 			case Value.Error error -> error;
 		};
 	}
@@ -494,8 +546,8 @@ final class Evaluator {
 			case Value.Text(String text) when text.equalsIgnoreCase("TRUE") -> new Value.Bool(true);
 			case Value.Text(String text) when text.equalsIgnoreCase("FALSE") -> new Value.Bool(false);
 			case Value.Text text -> WRONG_VALUE;
-			// TODO: 日付は、日付の型(DESIGN.md 4.1)を決めてから作る
-			case Value.Date date -> WRONG_VALUE;
+			// 日時は論理値にしない(DESIGN.md 3.12)
+			case Value.DateTime dateTime -> WRONG_VALUE;
 			case Value.Error error -> error;
 		};
 	}
