@@ -43,8 +43,7 @@
 ### 作りの問題・足りない機能
 | # | 種類 | 内容 | 関係する箇所 |
 |---|---|---|---|
-| 20 | 機能 | `ROUND`、`MAX`、`MIN`、`COUNT`、`VLOOKUP` などの関数がない | `function/`、`BuiltinFunctionsConstants` |
-| 21 | 機能 | 自分で作った関数を、実行時に登録する公開APIがない（今は `BuiltinFunctionsConstants` を書き換えるしかない） | `Book`、`FunctionFactory` |
+| 20 | 機能 | `ROUND`、`MAX`、`MIN`、`COUNT`、`VLOOKUP` などの関数がない | `BuiltinFunctions` |
 | 22 | 機能 | `ElasticBookWrapper` などのラッパーが作りかけ（`deleteSheet` が何もしない、など） | `ElasticBookWrapper`、`ElasticSheetWrapper`、`ElasticCellWrapper` |
 | 23 | 仕様 | 桁の大きい数を `getValueString()` で取り出すと、指数表記になることがある（`1234567890123456789` → `1.234567890123457E+18`） | `Cell.getValueString` |
 | 28 | 仕様 | `Sheet.getCells()` と `getCellNames()` にテーブルの中のセルが含まれない。シートの全セルを調べるには、テーブルを別に回す必要がある | `Sheet`、`Table` |
@@ -58,9 +57,8 @@
 | # | 種類 | 内容 | 方針の案 | 関係する箇所 | 関係する項目 |
 |---|---|---|---|---|---|
 | 30 | 設計 | 公開APIに内部の部品が出ている。`Element` が「セルの値」と「式の部品（演算子・関数・参照）」を1つの型で表しているので、値を取り出す `switch` に値でない種類が混ざる。`Resolver`（`setCurrentSheet` など）が public で、関数を作る人も直接使う。すべてが `core` パッケージにあり、`module-info` もないので内部を隠せない | **方針を決めた（2026-11-15、詳細は [DESIGN.md](DESIGN.md) の2章と3章）**：`Element` を「値（`Value`、公開）」「式（`Token` と `Expr`、内部）」「関数の引数（解決済みの値か値の並び）」に分ける。値は不変の sealed interface と record で表し、全体共通のキャッシュはなくす（空・`TRUE`・`FALSE` は定数で共有）。式の内部表現は RPN をやめて構文木（AST）にする。比較演算子は Excel と同じく二項演算子として左から順に計算する（連続比較はやめる）。計算のルールは Excel に準ずる（1章）。公開するパッケージと内部のパッケージを分け、`module-info` で内部を隠す。日付の型、関数の API、エラー値の情報、Java のバージョンは未決定 | `Element`、`Resolver`、`Function`、パッケージ構成 | #13、#17 |
-| 31 | 設計 | スレッド安全でない。`Element.newElement` が static で `synchronized` のキャッシュ（`WeakHashMap`）を通るので、ブックが別でも全体で1つのロックを取り合う。このキャッシュは値にキーと同じオブジェクトを入れているので、エントリーが回収されず、メモリが解放されない（値を100万回入れ替えると約80MB増え、ブックを捨てても減らない。詳細は DESIGN.md の 2.4）。日付の書式（`SimpleDateFormat`）を static で共有しているので、別々のスレッドで別々のブックを使っても安全とは言えない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変 | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `Element`、`ConcurrentBookWrapper` | |
+| 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper` | |
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | #27 |
-| 34 | 設計 | 関数を、クラス名の文字列とリフレクション（非推奨の `Class.newInstance`）で登録している。`Book` と `Calculator` がそれぞれ別の関数の一覧（`FunctionFactory`）を持ち、`Book.getFunctionNames` と計算で別の一覧を使っている | ブックごとに1つの関数の一覧（`FunctionRegistry` など）を持ち、ラムダやクラスで登録できる公開APIにする。関数名の大文字・小文字の扱いもここで決める | `FunctionFactory`、`BuiltinFunctionsConstants`、`Book`、`Calculator`、`Function` | #6、#20、#21 |
 | 35 | 設計 | エラーの伝え方が、例外・エラー値・セルの状態 `ERROR` の3通りあり、使い分けが決まっていない。エラー値には、どのセルで、なぜ起きたかの情報がない | 式の中で起きたことは、すべてエラー値で返す（例外を呼び出し側に漏らさない）。エラー値に、元になったセルと理由を持たせる。ブック全体のエラーを一覧で取り出せるようにする | `Element.ErrorType`、`Calculator`、`Sheet.getErrorCells` | #1、#3、#4、#11、#12、#13 |
 | 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode` | |
 | 37 | 設計 | 数値を `String` で渡す必要がある（`setNumberValue("1200")`）。`setValue(String)` は文字列から型を推測する（日付の書式をいくつも試す） | `BigDecimal`、`long`、`LocalDate` などを受け取るメソッドにする。文字列からの推測は、読み込み用の機能として分ける | `Cell.setValue`、`Cell.setNumberValue` | #23 |
@@ -69,6 +67,8 @@
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- 関数をクラス名の文字列とリフレクションで登録し、`Book` と `Calculator` が別々の関数の一覧を持っていた問題（旧 #34。ブックごとの `FunctionRegistry` にした（DESIGN.md 2.6、3.9）。古い `function` パッケージ・`Function`・`FunctionFactory`・`BuiltinFunctionsConstants` は 2026-12-06 に削除。DESIGN.md 3.13）
+- 自分で作った関数を実行時に登録する公開APIがなかった問題（旧 #21。`Book.getFunctions().register(...)` で登録できる。DESIGN.md 3.9）
 - 日付を `java.util.Date` で扱い、タイムゾーンのずれを手で足し引きしていた問題（旧 #33。`Value.DateTime(LocalDateTime)` にし、タイムゾーンは持たない。DESIGN.md 3.12）
 - 文字列どうしの大小比較と、日付どうしの比較が常に false になる問題（旧 #16。`Evaluator` で、文字列は大文字と小文字を区別せずに、日時は時間の順で比べる。DESIGN.md 1.2、3.12）
 - 長くつながった式で `StackOverflowError` になる不具合（#32 の一部。`c1`=`c0+1`、`c2`=`c1+1`、… と5000個つなぐと発生していた。再計算を Kahn の順と自分で持つスタックにして、セルの間の再帰をなくした。DESIGN.md 3.10）

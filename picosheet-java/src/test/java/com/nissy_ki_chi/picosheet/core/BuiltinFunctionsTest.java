@@ -113,7 +113,7 @@ public class BuiltinFunctionsTest extends TestCase {
 	}
 
 	/**
-	 * 今の function パッケージの関数と IFERROR・IFNA・CHOOSE が登録されていること
+	 * 古い function パッケージにあった関数と IFERROR・IFNA・CHOOSE が登録されていること
 	 */
 	public void testRegistered() {
 		FunctionRegistry functions = FunctionRegistry.withBuiltins();

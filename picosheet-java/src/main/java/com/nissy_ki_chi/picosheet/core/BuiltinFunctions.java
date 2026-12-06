@@ -25,8 +25,7 @@ import java.util.function.UnaryOperator;
 
 /**
  * 組み込みの関数です(DESIGN.md 2.6)。<br>
- * 引数の変換やエラーの扱いは Excel に合わせます(DESIGN.md 1.2)。<br>
- * TODO: 今の function パッケージは、Cell を Formula に置き換えたあとで消す。
+ * 引数の変換やエラーの扱いは Excel に合わせます(DESIGN.md 1.2)。
  */
 final class BuiltinFunctions {
 

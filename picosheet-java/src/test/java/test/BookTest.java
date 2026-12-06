@@ -25,7 +25,6 @@ import java.util.Arrays;
 
 import com.nissy_ki_chi.picosheet.core.Argument;
 import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.BuiltinFunctionsConstants;
 import com.nissy_ki_chi.picosheet.core.Cell;
 import com.nissy_ki_chi.picosheet.core.FunctionSpec;
 import com.nissy_ki_chi.picosheet.core.ParameterKind;
@@ -218,9 +217,10 @@ public class BookTest extends TestCase {
 		String[] funcNameFromBook = this.book.getFunctionNames();
 		assertEquals(new ArrayList<String>(this.book.getFunctions().names()), Arrays.asList(funcNameFromBook));
 
-		// BuiltinFunctionsConstants.BUILTIN_FUNCTIONSで定義した関数が、引き続き利用可能であること
-		for (String[] function : BuiltinFunctionsConstants.BUILTIN_FUNCTIONS) {
-			assertTrue(function[0], Arrays.asList(funcNameFromBook).contains(function[0]));
+		// 古い function パッケージにあった関数が、引き続き利用可能であること
+		for (String function : new String[] { "AVERAGE", "ABS", "SUM", "MOD", "INT", "IF", "AND", "OR", "NOT",
+				"SQRT", "SIN", "COS", "TAN", "PI", "RADIANS", "DEGREES" }) {
+			assertTrue(function, Arrays.asList(funcNameFromBook).contains(function));
 		}
 
 		// ブックの関数の一覧に登録した関数が利用可能であること

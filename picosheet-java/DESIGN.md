@@ -441,7 +441,7 @@ while (!stack.isEmpty()) {
 1. セルが `Formula` を持ち、`Evaluator` で計算する（この段階）。
 2. 再計算を 3.8 の形（Kahn の順・`NotYetCalculated`・自分で持つスタック）にする（2026-12-06 済み。3.10）。
 3. セルの値を `Element` から `Value` にする（2026-12-06 済み。3.11）。
-4. 古い `function` パッケージ・`Function`・`FunctionFactory`・`BuiltinFunctionsConstants`・RPN のコードを消す（その前に日付の型 4.1 を決める）。
+4. 古い `function` パッケージ・`Function`・`FunctionFactory`・`BuiltinFunctionsConstants`・RPN のコードを消す（その前に日付の型 4.1 を決める）（2026-12-06 済み。`Element` も一緒に消した。3.13）。
 
 **この段階で決めたこと**
 - **セルの値は `Element` のまま**：`Cell.getValue()` と、それを確かめる多くのテストを変えずに済むよう、`Calculator` の中で `Value` と `Element` を変換する（`ElementValues`）。変換は段階 3 で消す。
@@ -584,6 +584,23 @@ while (!stack.isEmpty()) {
 - **日数の差は、ブックの `MathContext` で割る**：精度が0（無制限）で割り切れなければ、ほかの割り算と同じく `#NUM!`。
 - **`SUM` などに渡した日時は、文字列のセルと同じ扱いのまま**：関数の側は変えていない。セルの参照で渡すと範囲として無視し（`SUM(d1,1)` は 1）、直接の値として渡れば数値への変換で `#VALUE!`。
 - **テストの XML**（`XMLReaderTest_input1.xml`、`input2.xml`）の日時は ISO 8601 の形に直した。書き出して読み直すと同じ値に戻ることを `XMLReaderTest.testDateRoundTrip` で確かめる。`input2.xml` はテーブルを読むところで例外になるので、このテストでは使っていない（#42）。
+
+### 3.13 古いコードを消す段階（2026-12-06）
+3.9 の段階 4 です。式を RPN で計算していたときのコードを消しました。セルの計算は `Formula`・`Evaluator`・`FunctionRegistry`（3.9）、セルの値は `Value`（3.11）、日時は `Value.DateTime`（3.12）に移っていて、消したコードを使っているところはありませんでした。
+
+**消したもの**
+- `function` パッケージ（`SUM`・`IF` など16個の関数のクラス）。同じ関数は `BuiltinFunctions` にある（2.6）。
+- `Function`（古い関数の基底クラス）、`FunctionFactory`、`BuiltinFunctionsConstants`。
+- `FormulaParser` の RPN のコード（`split`・`checkInfixNotation`・`infixToRPN` と補助のメソッド、`split` が使っていた字句のパターン）。`FormulaParser` には `tokenize`・`parse`・`makeFormula` だけが残る。
+- `Element`。2.1 の4つの役割は、値が `Value`、式の部品が `Token` と `Expr`、参照が `Expr` の参照の節、計算途中の値が `Value` に分かれた（2.2、3.3）。全体共通のキャッシュ（2.4）と、static で共有していた日時の書式（#31）も一緒になくなった。
+
+**テストで変えたこと**
+- `ElementTest`（13件）を消した。`Element` を直接確かめるテストで、同じことは `Value` と `Evaluator` のテストが確かめている。
+- `BookTest.testFunctionNames` は、`BuiltinFunctionsConstants` の一覧の代わりに、古い `function` パッケージにあった16個の関数名を書いて、使えることを確かめる。
+
+**残っていること**
+- TODO.md の不具合のうち、消したコードの中で起きていたもの（#2、#4、#6、#11、#12、#14、#15、#17、#18 など）は、`Evaluator` と `BuiltinFunctions` で直っているかもしれない。1つずつ確かめて、直っていれば「対応済み」に移す。
+- `AI_REFERENCE.md` には、まだ `Element` などの古い API が書かれている。作り直しが終わったら反映する（`## 使い方`）。
 
 ---
 
