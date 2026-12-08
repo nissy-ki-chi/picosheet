@@ -73,7 +73,12 @@ final class Evaluator {
 	static final Value.Error WRONG_VALUE = new Value.Error(ErrorKind.WRONG_VALUE);
 	static final Value.Error DIVIDE_BY_ZERO = new Value.Error(ErrorKind.DIVIDE_BY_ZERO);
 	static final Value.Error INVALID_NUMBER = new Value.Error(ErrorKind.INVALID_NUMBER);
-	static final Value.Error UNRECOGNIZED_NAME = new Value.Error(ErrorKind.UNRECOGNIZED_NAME);
+	private static final Value.Error RANGE_OUTSIDE_FUNCTION = new Value.Error(ErrorKind.WRONG_VALUE,
+			"A range can be used only as a function argument");
+	private static final Value.Error DATE_TIME_AS_NUMBER = new Value.Error(ErrorKind.WRONG_VALUE,
+			"A date-time cannot be used as a number");
+	private static final Value.Error WRONG_DATE_TIME_OPERATION = new Value.Error(ErrorKind.WRONG_VALUE,
+			"Only date-time + number, date-time - number and date-time - date-time are allowed");
 
 	private final MathContext _mc;
 	private final ReferenceLookup _lookup;
@@ -98,6 +103,17 @@ final class Evaluator {
 	 * @return 計算した結果
 	 */
 	Value evaluate(Expr expr) {
+		Value result = evaluateNode(expr);
+		// この節で起きたエラーに、位置を入れる(DESIGN.md 3.14)。
+		// 内側の節から先に戻ってくるので、位置はエラーを作ったいちばん内側の節になる。
+		// ほかのセルから伝わったエラー(元のセルが入っている)は変えない
+		if (result instanceof Value.Error error && error.origin() == null && error.position() < 0) {
+			return new Value.Error(error.kind(), null, error.message(), expr.position());
+		}
+		return result;
+	}
+
+	private Value evaluateNode(Expr expr) {
 		return switch (expr) {
 			case Expr.Literal literal -> literal.value();
 			case Expr.Reference reference -> Objects.requireNonNull(_lookup.valueOf(reference),
@@ -106,22 +122,66 @@ final class Evaluator {
 			case Expr.Binary binary -> evaluateBinary(binary);
 			case Expr.Function function -> evaluateFunction(function);
 			// 範囲は関数の引数でしか使えない(FormulaParser も、それ以外の位置では受け付けない)
-			case Expr.GroupReference group -> WRONG_VALUE;
-			case Expr.TableReference table -> WRONG_VALUE;
+			case Expr.GroupReference group -> RANGE_OUTSIDE_FUNCTION;
+			case Expr.TableReference table -> RANGE_OUTSIDE_FUNCTION;
 		};
 	}
 
 	/**
-	 * 関数を計算します(DESIGN.md 2.6)。
+	 * 関数を計算します(DESIGN.md 2.6)。<br>
+	 * 関数が RuntimeException を投げたり null を返したりしたら、#VALUE! にします(DESIGN.md 3.14)。
+	 * 引数を計算する中で ReferenceLookup が投げた例外は、関数の外へそのまま伝えます。
 	 */
 	private Value evaluateFunction(Expr.Function function) {
-		FunctionRegistry.Entry entry = _functions.find(function.functionName());
+		String name = function.functionName();
+		FunctionRegistry.Entry entry = _functions.find(name);
+		if (entry == null) {
+			return new Value.Error(ErrorKind.UNRECOGNIZED_NAME, "Unknown function: " + name);
+		}
 		return switch (entry) {
-			case null -> UNRECOGNIZED_NAME;
-			case FunctionRegistry.Lazy lazy -> Objects.requireNonNull(lazy.function().apply(lazyArguments(function.arguments())),
-					"Function returned null: " + function.functionName());
+			case FunctionRegistry.Lazy lazy -> callLazy(name, lazy, function.arguments());
 			case FunctionRegistry.Eager eager -> callEager(function, eager);
 		};
+	}
+
+	/**
+	 * 遅延評価の関数を呼びます。
+	 */
+	private Value callLazy(String name, FunctionRegistry.Lazy lazy, List<Expr> exprs) {
+		Value result;
+		try {
+			result = lazy.function().apply(lazyArguments(exprs));
+		} catch (LookupSignal signal) {
+			throw signal.getCause();
+		} catch (RuntimeException e) {
+			return functionFailed(name, e);
+		}
+		return result != null ? result : functionReturnedNull(name);
+	}
+
+	private static Value.Error functionFailed(String name, RuntimeException e) {
+		return new Value.Error(ErrorKind.WRONG_VALUE, "Function " + name + " threw " + e);
+	}
+
+	private static Value.Error functionReturnedNull(String name) {
+		return new Value.Error(ErrorKind.WRONG_VALUE, "Function " + name + " returned null");
+	}
+
+	/**
+	 * 遅延評価の関数の引数を計算する中で、ReferenceLookup などが投げた例外を包みます。<br>
+	 * 関数の中で起きた例外と区別して、関数の外へそのまま伝えるために使います。
+	 */
+	private static final class LookupSignal extends RuntimeException {
+		private static final long serialVersionUID = 1L;
+
+		LookupSignal(RuntimeException cause) {
+			super(cause);
+		}
+
+		@Override
+		public synchronized RuntimeException getCause() {
+			return (RuntimeException) super.getCause();
+		}
 	}
 
 	/**
@@ -131,13 +191,16 @@ final class Evaluator {
 	private Value callEager(Expr.Function function, FunctionRegistry.Eager eager) {
 		FunctionSpec spec = eager.spec();
 		List<Expr> exprs = function.arguments();
+		String name = function.functionName();
 		if (!spec.acceptsCount(exprs.size())) {
-			return WRONG_VALUE;
+			return new Value.Error(ErrorKind.WRONG_VALUE, "Wrong number of arguments for " + name + ": " + exprs.size());
 		}
 		// 種類は式の形だけで決まるので、引数を計算する前に確かめる
 		for (int i = 0; i < exprs.size(); i++) {
 			if (!fits(spec.kindAt(i), exprs.get(i))) {
-				return WRONG_VALUE;
+				// 位置は、合わない引数の位置にする
+				return new Value.Error(ErrorKind.WRONG_VALUE, null,
+						"Argument " + (i + 1) + " of " + name + " must be " + describe(spec.kindAt(i)), exprs.get(i).position());
 			}
 		}
 		List<Argument> args = new ArrayList<>(exprs.size());
@@ -154,8 +217,25 @@ final class Evaluator {
 				return error;
 			}
 		}
-		return Objects.requireNonNull(eager.function().apply(Collections.unmodifiableList(args), _context),
-				"Function returned null: " + function.functionName());
+		Value result;
+		try {
+			result = eager.function().apply(Collections.unmodifiableList(args), _context);
+		} catch (RuntimeException e) {
+			return functionFailed(name, e);
+		}
+		return result != null ? result : functionReturnedNull(name);
+	}
+
+	/**
+	 * 引数の種類を、エラーの理由に書く形で返します。
+	 */
+	private static String describe(ParameterKind kind) {
+		return switch (kind) {
+			case VALUE -> "a value, not a range";
+			case AREA -> "a table range or a cell";
+			case RANGE -> "a range or a cell";
+			case ANY -> "a value or a range";
+		};
 	}
 
 	/**
@@ -176,14 +256,24 @@ final class Evaluator {
 	 */
 	private Argument toArgument(ParameterKind kind, Expr expr) {
 		return switch (expr) {
-			case Expr.TableReference table -> Objects.requireNonNull(_lookup.areaOf(table),
-					"Lookup returned null: " + table.tableReference());
-			case Expr.GroupReference group -> Objects.requireNonNull(_lookup.bagOf(group),
-					"Lookup returned null: " + group.groupReference());
+			case Expr.TableReference table -> placeError(Objects.requireNonNull(_lookup.areaOf(table),
+					"Lookup returned null: " + table.tableReference()), table);
+			case Expr.GroupReference group -> placeError(Objects.requireNonNull(_lookup.bagOf(group),
+					"Lookup returned null: " + group.groupReference()), group);
 			// 範囲を受け付ける位置のセル1つの参照は、1行1列の範囲にする(Excel と同じく、SUM(A1) の A1 の論理値は数えない)
 			case Expr.Reference reference when kind != ParameterKind.VALUE -> ValueArea.of(evaluate(reference));
 			default -> new Argument.Single(evaluate(expr));
 		};
+	}
+
+	/**
+	 * 範囲が見つからずにエラー1つになった引数に、範囲の参照の位置を入れます(DESIGN.md 3.14)。
+	 */
+	private static Argument placeError(Argument arg, Expr expr) {
+		if (arg instanceof Argument.Single(Value.Error error) && error.origin() == null && error.position() < 0) {
+			return new Argument.Single(new Value.Error(error.kind(), null, error.message(), expr.position()));
+		}
+		return arg;
 	}
 
 	/**
@@ -229,7 +319,13 @@ final class Evaluator {
 
 			@Override
 			public Value evaluate(int index) {
-				return Evaluator.this.evaluate(exprs.get(index));
+				Expr expr = exprs.get(index);
+				try {
+					return Evaluator.this.evaluate(expr);
+				} catch (RuntimeException e) {
+					// 参照先がまだ計算されていないことなどを知らせる例外は、関数の中の例外と区別して外へ伝える
+					throw new LookupSignal(e);
+				}
 			}
 		};
 	}
@@ -324,16 +420,16 @@ final class Evaluator {
 			return switch (operatorType) {
 				case PLUS -> switch (left) {
 					case Value.DateTime(LocalDateTime l) when !(right instanceof Value.DateTime) -> plusDays(l, right, false);
-					case Value.DateTime l -> WRONG_VALUE;
+					case Value.DateTime l -> WRONG_DATE_TIME_OPERATION;
 					default -> plusDays(((Value.DateTime) right).value(), left, false);
 				};
 				case MINUS -> switch (left) {
 					case Value.DateTime(LocalDateTime l) when right instanceof Value.DateTime(LocalDateTime r) ->
 							new Value.Numeric(DateTimes.daysBetween(l, r, _mc));
 					case Value.DateTime(LocalDateTime l) -> plusDays(l, right, true);
-					default -> WRONG_VALUE;
+					default -> WRONG_DATE_TIME_OPERATION;
 				};
-				default -> WRONG_VALUE;
+				default -> WRONG_DATE_TIME_OPERATION;
 			};
 		} catch (ArithmeticException e) {
 			// MathContext の精度が0(無制限)で、日数が割り切れない場合
@@ -419,7 +515,7 @@ final class Evaluator {
 	private static Value comparison(Expr.Binary.BinaryOperatorType operatorType, Value left, Value right) {
 		if ((left instanceof Value.DateTime && right instanceof Value.Numeric)
 				|| (left instanceof Value.Numeric && right instanceof Value.DateTime)) {
-			return WRONG_VALUE;
+			return new Value.Error(ErrorKind.WRONG_VALUE, "A date-time cannot be compared with a number");
 		}
 		int c = compare(left, right);
 		boolean result = switch (operatorType) {
@@ -504,7 +600,7 @@ final class Evaluator {
 			case Value.Bool(Boolean b) -> b ? ONE : ZERO;
 			case Value.Text(String text) -> parseNumber(text);
 			// 日時は数値として扱わない(DESIGN.md 3.12)
-			case Value.DateTime dateTime -> WRONG_VALUE;
+			case Value.DateTime dateTime -> DATE_TIME_AS_NUMBER;
 			case Value.Error error -> error;
 		};
 	}
@@ -513,7 +609,7 @@ final class Evaluator {
 		try {
 			return new Value.Numeric(new BigDecimal(text.strip()));
 		} catch (NumberFormatException e) {
-			return WRONG_VALUE;
+			return new Value.Error(ErrorKind.WRONG_VALUE, "Cannot read \"" + text + "\" as a number");
 		}
 	}
 
@@ -545,9 +641,9 @@ final class Evaluator {
 			case Value.Numeric(BigDecimal number) -> new Value.Bool(number.signum() != 0);
 			case Value.Text(String text) when text.equalsIgnoreCase("TRUE") -> new Value.Bool(true);
 			case Value.Text(String text) when text.equalsIgnoreCase("FALSE") -> new Value.Bool(false);
-			case Value.Text text -> WRONG_VALUE;
+			case Value.Text(String text) -> new Value.Error(ErrorKind.WRONG_VALUE, "Cannot read \"" + text + "\" as TRUE or FALSE");
 			// 日時は論理値にしない(DESIGN.md 3.12)
-			case Value.DateTime dateTime -> WRONG_VALUE;
+			case Value.DateTime dateTime -> new Value.Error(ErrorKind.WRONG_VALUE, "A date-time cannot be used as TRUE or FALSE");
 			case Value.Error error -> error;
 		};
 	}

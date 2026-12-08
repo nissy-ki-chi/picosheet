@@ -466,7 +466,12 @@ public class Resolver {
 		if (range == null) {
 			collection = table.getCells();
 		} else {
-			collection = table.getRange(range).getCells();
+			try {
+				collection = table.getRange(range).getCells();
+			} catch (IllegalArgumentException e) {
+				// 行番号・列番号が0や範囲の外のとき。計算すると参照のエラーになる(TODO #1、DESIGN.md 3.14)
+				return;
+			}
 		}
 		for (Cell memberCell: collection) {
 			registReferences(cell, memberCell.getFullyQualifiedName());

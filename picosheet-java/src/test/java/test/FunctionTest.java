@@ -41,7 +41,7 @@ public class FunctionTest extends TestCase {
 
 	public void testNonexistenceFunction() {
 		cell.setFormula("nonexistence(1,2,3");
-		assertEquals(Cell.CellStatus.ERROR, cell.getStatus());
+		assertEquals(Cell.CellStatus.CALCULATED, cell.getStatus());
 		assertTrue(cell.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 	}

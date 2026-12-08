@@ -17,9 +17,10 @@
 package com.nissy_ki_chi.picosheet.core;
 
 import java.math.MathContext;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -66,11 +67,6 @@ public class Sheet implements Comparable<Sheet> {
 	private HashMap<String,Table> _tables;
 
 	/**
-	 * このシートのセルの中で、ステータスがErrorであるセル
-	 */
-	private HashMap<String, Cell> _errorCells;
-
-	/**
 	 * このシートを持っているBookオブジェクトへの参照
 	 */
 	private Book _book;
@@ -102,7 +98,6 @@ public class Sheet implements Comparable<Sheet> {
 		this._cells = new HashMap<String, Cell>();
 		this._groups = new HashMap<String, Group>();
 		this._tables = new HashMap<String, Table>();
-		this._errorCells = new HashMap<String, Cell>();
 		this._book = book;
 	}
 
@@ -267,7 +262,8 @@ public class Sheet implements Comparable<Sheet> {
 		int colPos = Integer.parseInt(address[1]);
 		Table targetTable = _tables.get(tableName);
 		if (targetTable != null) {
-			if ((colPos <= targetTable.getColSize()) && (rowPos <= targetTable.getRowSize())) {
+			// 行番号・列番号は1から。0や範囲の外のセルはない(TODO #1)
+			if ((1 <= colPos) && (colPos <= targetTable.getColSize()) && (1 <= rowPos) && (rowPos <= targetTable.getRowSize())) {
 				return _tables.get(tableName).getCell(rowPos, colPos);
 			}
 		}
@@ -292,46 +288,67 @@ public class Sheet implements Comparable<Sheet> {
 	}
 
 	/**
-	 * このシートが保持しているセルの中にエラーのセルがあるかを返します
-	 * @return エラーセルが存在する場合true、なければfalse
+	 * このシートに、値がエラーのセルがあるかを返します。テーブルの中のセルも調べます(DESIGN.md 3.14)。
+	 * @return 値がエラーのセルがある場合true、なければfalse
 	 */
 	public boolean containsErrorCell() {
-		return !this._errorCells.isEmpty();
-	}
-
-	/**
-	 * このシートが保持しているエラーセルのSetを返します
-	 * @return このシートが保持しているエラーセルのSet
-	 */
-	public Map<String, Cell> getErrorCells() {
-		// このクラスのメンバである_errorCellsを書き換えられないよう、_errorCellsのシャローコピーを返す
-		return new HashMap<String, Cell>(this._errorCells);
-	}
-
-	/**
-	 * エラーステータスのセルを_errorCellsメンバに追加する
-	 * @param cell エラーとなったセル
-	 */
-	void addErrorCell(Cell cell) {
-		// 渡されたセルがこのシートに属するものであれば追加する
-		if (this._cells.containsKey(cell.getName())) {
-			this._errorCells.put(cell.getName(), cell);
+		for (Cell cell : allCells()) {
+			if (cell.getValue() instanceof Value.Error) {
+				return true;
+			}
 		}
+		return false;
 	}
 
 	/**
-	 * エラーステータスのセルを_errorCellsメンバから削除する
-	 * @param cell エラーでなくなった、あるいは削除されたセル
+	 * このシートの、値がエラーのセルを返します。テーブルの中のセルも含みます(DESIGN.md 3.14)。<br>
+	 * 呼ばれたときに全セルを調べます。並びは完全修飾セル名の順です。
+	 * 再計算を止めている間は、計算し直す前の値で調べます。
+	 * @return 値がエラーのセル。なければ空のリスト
 	 */
-	void removeErrorCell(Cell cell) {
-		this._errorCells.remove(cell.getName());
+	public List<Cell> getErrorCells() {
+		List<Cell> errorCells = new ArrayList<Cell>();
+		for (Cell cell : allCells()) {
+			if (cell.getValue() instanceof Value.Error) {
+				errorCells.add(cell);
+			}
+		}
+		errorCells.sort(null);
+		return errorCells;
 	}
 
 	/**
-	 * _errorCellsメンバからすべてのセルの参照を削除します
+	 * このシートの、値がエラーのセルのうち、そのセルでエラーが起きたもの(エラーの元のセル)だけを返します(DESIGN.md 3.14)。<br>
+	 * ほかのセルから伝わったエラーのセルは含みません。直すべきセルを探すときに使います。並びは完全修飾セル名の順です。
+	 * @return エラーの元のセル。なければ空のリスト
 	 */
-	void removeAllErrorCell() {
-		this._errorCells.clear();
+	public List<Cell> getErrorOriginCells() {
+		List<Cell> originCells = new ArrayList<Cell>();
+		for (Cell cell : getErrorCells()) {
+			if (isErrorOrigin(cell)) {
+				originCells.add(cell);
+			}
+		}
+		return originCells;
+	}
+
+	/**
+	 * セルの値が、そのセルで起きたエラーかどうかを返します。
+	 */
+	static boolean isErrorOrigin(Cell cell) {
+		return cell.getValue() instanceof Value.Error error
+				&& cell.getFullyQualifiedName().equals(error.origin());
+	}
+
+	/**
+	 * このシートのセルを、テーブルの中のセルも含めて返します。
+	 */
+	private List<Cell> allCells() {
+		List<Cell> cells = new ArrayList<Cell>(this._cells.values());
+		for (Table table : this._tables.values()) {
+			cells.addAll(table.getCells());
+		}
+		return cells;
 	}
 
 	/**
@@ -366,10 +383,9 @@ public class Sheet implements Comparable<Sheet> {
 		// _cells上の管理をnewCellNameに変える
 		this._cells.put(shortNewCellName, this._cells.get(shortCellName));
 		this._cells.remove(shortCellName);
-		// このセルがエラーセルであった場合、_errorCellsも更新が必要
-		if (this._errorCells.containsKey(shortCellName)) {
-			this._errorCells.put(shortNewCellName, this._errorCells.get(shortCellName));
-			this._errorCells.remove(shortCellName);
+		// このセルで起きたエラーなら、元のセルの名前を新しい名前にする(DESIGN.md 3.14)
+		if (cell.getValue() instanceof Value.Error error && (getName() + "!" + shortCellName).equals(error.origin())) {
+			cell.setValue(new Value.Error(error.kind(), cell.getFullyQualifiedName(), error.message(), error.position()));
 		}
 
 		// リネーム前のセルを参照していたセル(参照が無くなる)およびリネーム後のセルを参照しているセル(参照エラーだったのが直る)を再計算
@@ -400,8 +416,6 @@ public class Sheet implements Comparable<Sheet> {
 
 		if (this._cells.containsKey(shortName)) {
 			this._cells.remove(shortName);
-			// _errorCellsからも削除する
-			this._errorCells.remove(shortName);
 		}
 	}
 

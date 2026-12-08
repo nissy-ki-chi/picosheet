@@ -306,8 +306,8 @@ final class BuiltinFunctions {
 			return Evaluator.WRONG_VALUE;
 		}
 		Value value = args.evaluate(0);
-		if (value instanceof Value.Error(Value.ErrorKind kind)
-				&& (!onlyNotAvailable || kind == Value.ErrorKind.NOT_AVAILABLE)) {
+		if (value instanceof Value.Error error
+				&& (!onlyNotAvailable || error.kind() == Value.ErrorKind.NOT_AVAILABLE)) {
 			return args.evaluate(1);
 		}
 		return value;

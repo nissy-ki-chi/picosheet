@@ -20,7 +20,6 @@ import java.math.BigDecimal;
 
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.CircularReferenceException;
 import com.nissy_ki_chi.picosheet.core.Group;
 import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.core.Sheet;
@@ -70,7 +69,7 @@ public class GroupTest extends TestCase {
 
 	}
 
-	public void testGroupsInGroup() throws CircularReferenceException{
+	public void testGroupsInGroup(){
 		Cell c1 = sheet.addCell("cell1").setNumberValue("123");
 		Cell c2 = sheet.addCell("cell2").setNumberValue("456");
 
@@ -150,7 +149,7 @@ public class GroupTest extends TestCase {
 
 		// group1@に含まれるセルaに、group1@を使った式をセット
 		a.setFormula("SUM(group1@)");
-		assertTrue((a.getStatus() == CellStatus.ERROR) &&
+		assertTrue((a.getStatus() == CellStatus.CALCULATED) &&
 				(a.getValue() instanceof Value.Error) &&
 				(a.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE) );
 
@@ -175,10 +174,10 @@ public class GroupTest extends TestCase {
 		Cell w = sheet.addCell("w").setFormula("SUM(group1@)");
 		group2.addCell(w);
 		// d,wともに循環参照エラー
-		assertTrue((w.getStatus() == CellStatus.ERROR) &&
+		assertTrue((w.getStatus() == CellStatus.CALCULATED) &&
 				(w.getValue() instanceof Value.Error) &&
 				(w.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE) );
-		assertTrue((d.getStatus() == CellStatus.ERROR) &&
+		assertTrue((d.getStatus() == CellStatus.CALCULATED) &&
 				(d.getValue() instanceof Value.Error) &&
 				(d.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE) );
 		
@@ -276,7 +275,7 @@ public class GroupTest extends TestCase {
 	public void testNonexistenceGroup() {
 		// グループが存在しない場合、そのグループを参照しているセルは参照エラーの状態になる
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(CellStatus.ERROR, calcCell.getStatus());
+		assertEquals(Cell.CellStatus.CALCULATED, calcCell.getStatus());
 		assertTrue(calcCell.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.INVALID_REFERENCE, calcCell.getValue().asErrorKind());
 
@@ -285,7 +284,7 @@ public class GroupTest extends TestCase {
 	public void testNonexistenceToExistence() throws IllegalStateException, ReferenceNotFoundException {
 		// グループが追加された場合、そのグループを参照しているセルは参照エラーの状態から正常になる
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
-		assertEquals(CellStatus.ERROR, calcCell.getStatus());
+		assertEquals(Cell.CellStatus.CALCULATED, calcCell.getStatus());
 		assertTrue(calcCell.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.INVALID_REFERENCE, calcCell.getValue().asErrorKind());
 

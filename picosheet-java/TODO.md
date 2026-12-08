@@ -18,7 +18,6 @@
 ### 例外が発生するもの（呼び出し側の処理まで止まる）
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
-| 1 | 不具合 | テーブル参照で行番号・列番号に0を使うと、エラー値ではなく例外になる（範囲外の `R4C1` は `INVALID_REFERENCE` のエラー値になるので、扱いがそろっていない）（2026-12-06 に再確認） | `t#R0C1+1` → `IllegalArgumentException: indexは0以上でなければなりません。`、`SUM(t#RxC0)` → `IllegalArgumentException: ingalid row/col parameter` | `Table`、`Range`、`Resolver.getCellsFromTable` |
 | 5 | 不具合 | `TextLoader` の `begincell`～`endcell` の中に空行やコメント行があると例外になる（2026-12-06 に再確認） | `begincell` の直後に空行を入れる → `IllegalStateException: No match found` | `util/TextLoader.CellCreator.process` |
 
 ### 結果が間違っている、または書いた式が通らないもの
@@ -26,7 +25,6 @@
 |---|---|---|---|---|
 | 7 | 不具合 | `addRow()` を呼んでも `getRowSize()` が増えず、追加した行のセルも使えない（2026-12-06 に再確認） | 3行のテーブル `t#` で `addRow()` → `getRowSize()` が3のまま。`getResolver().getCell("t#R4C1")` → `ReferenceNotFoundException` | `Table.addRow`、`RowsChunk` |
 | 8 | 不具合 | `TextLoader` でシートを2つ以上書いても、セルがすべて最初のシートに入る（2026-12-06 に再確認） | `beginsheet name=s2` の中に書いたセル `y` が `s1` に入る（`s1` のセルが `[x, y]`、`s2` は空） | `util/TextLoader.loadSheet`（作業中のシートを切り替えていない） |
-| 13 | 仕様 | `getErrorCells()` や `containsErrorCell()` で見つかるのは、式を読み取れなかったエラーだけ。0除算・参照切れ・循環参照は含まれない（2026-12-06 に再確認。セルの状態は `ERROR` になるようになったが、一覧には入らない） | `1/0`、`nothere+1`、`1+` のセルのうち、`getErrorCells()` に含まれるのは `1+` だけ | `Sheet.getErrorCells`、`Cell.setFormula` |
 | 18 | 仕様 | `^` の指数が整数でないときは `double` に変換して計算するので、`BigDecimal` の精度が失われる（2026-12-06 に再確認。指数が整数なら `BigDecimal` のまま計算する） | `2^0.5` → `1.414213562373095`（`MathContext` が34桁でも16桁） | `Evaluator.power` |
 | 29 | 不具合 | `Group.addCell(String)` が、グループのあるシートではなくデフォルトシート（最初のシート）からセルを探す（2026-12-06 に再確認） | 2つ目のシート `other` で `other.addGroup("g@").addCell("y")` → `ReferenceNotFoundException: cellname y is not found` | `Group.addCell(String)`（`Resolver.getCell` にシート名を渡していない） |
 | 42 | 不具合 | `XMLReaderTest_input2.xml` を `XMLReader.read` で読むと、テーブルを作るところで例外になる（どのテストも読んでいなかったので気づかなかった。2026-12-06 に見つけた。原因は未調査） | `new XMLReader().read(new FileInputStream("src/test/resources/XMLReaderTest_input2.xml"))` → `IllegalArgumentException: indexは0以上でなければなりません。` | `XMLReader.createTable`、`Table.getCell`、`RowsChunk.getRowByIndex` |
@@ -47,10 +45,9 @@
 
 | # | 種類 | 内容 | 方針の案 | 関係する箇所 | 関係する項目 |
 |---|---|---|---|---|---|
-| 30 | 設計 | 公開APIに内部の部品が出ている。`Element` が「セルの値」と「式の部品（演算子・関数・参照）」を1つの型で表しているので、値を取り出す `switch` に値でない種類が混ざる。`Resolver`（`setCurrentSheet` など）が public で、関数を作る人も直接使う。すべてが `core` パッケージにあり、`module-info` もないので内部を隠せない | **方針を決めた（2026-11-15、詳細は [DESIGN.md](DESIGN.md) の2章と3章）**：`Element` を「値（`Value`、公開）」「式（`Token` と `Expr`、内部）」「関数の引数（解決済みの値か値の並び）」に分ける。値は不変の sealed interface と record で表し、全体共通のキャッシュはなくす（空・`TRUE`・`FALSE` は定数で共有）。式の内部表現は RPN をやめて構文木（AST）にする。比較演算子は Excel と同じく二項演算子として左から順に計算する（連続比較はやめる）。計算のルールは Excel に準ずる（1章）。公開するパッケージと内部のパッケージを分け、`module-info` で内部を隠す。日付の型、関数の API、エラー値の情報、Java のバージョンは未決定 | `Resolver`、パッケージ構成 | #13 |
+| 30 | 設計 | 公開APIに内部の部品が出ている。`Element` が「セルの値」と「式の部品（演算子・関数・参照）」を1つの型で表しているので、値を取り出す `switch` に値でない種類が混ざる。`Resolver`（`setCurrentSheet` など）が public で、関数を作る人も直接使う。すべてが `core` パッケージにあり、`module-info` もないので内部を隠せない | **方針を決めた（2026-11-15、詳細は [DESIGN.md](DESIGN.md) の2章と3章）**：`Element` を「値（`Value`、公開）」「式（`Token` と `Expr`、内部）」「関数の引数（解決済みの値か値の並び）」に分ける。値は不変の sealed interface と record で表し、全体共通のキャッシュはなくす（空・`TRUE`・`FALSE` は定数で共有）。式の内部表現は RPN をやめて構文木（AST）にする。比較演算子は Excel と同じく二項演算子として左から順に計算する（連続比較はやめる）。計算のルールは Excel に準ずる（1章）。公開するパッケージと内部のパッケージを分け、`module-info` で内部を隠す。日付の型、関数の API、エラー値の情報、Java のバージョンは、その後に決めた（DESIGN.md の 3.12、2.6、3.14、3.5） | `Resolver`、パッケージ構成 | 旧 #13 |
 | 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper` | |
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | |
-| 35 | 設計 | エラーの伝え方が、例外・エラー値・セルの状態 `ERROR` の3通りあり、使い分けが決まっていない。エラー値には、どのセルで、なぜ起きたかの情報がない | 式の中で起きたことは、すべてエラー値で返す（例外を呼び出し側に漏らさない）。エラー値に、元になったセルと理由を持たせる。ブック全体のエラーを一覧で取り出せるようにする | `Calculator`、`Sheet.getErrorCells` | #1、#13 |
 | 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode` | |
 | 37 | 設計 | 数値を `String` で渡す必要がある（`setNumberValue("1200")`）。`setValue(String)` は文字列から型を推測する（日付の書式をいくつも試す） | `BigDecimal`、`long`、`LocalDate` などを受け取るメソッドにする。文字列からの推測は、読み込み用の機能として分ける | `Cell.setValue`、`Cell.setNumberValue` | #23 |
 | 38 | 設計 | 本体の jar に、試作のクラス（`HogeShell`、`HogeCacheShell`）と、作りかけのラッパー（`Elastic*`）が入っている | 試作のクラスは削除する。ラッパーは、必要かどうかを決めてから作り直すか削除する | `util/HogeShell`、`util/HogeCacheShell`、`Elastic*Wrapper` | #22 |
@@ -58,6 +55,9 @@
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- エラーの伝え方を決め、作った（旧 #35。DESIGN.md 3.14）。式の中で起きたことはすべてエラー値になり、エラー値は元のセル・理由・式の中の位置を持つ。登録した関数が例外を投げたり `null` を返したりしたときは `WRONG_VALUE` にし、セルが「計算中」のまま残ることもなくなった。セルの状態 `ERROR` と、使われていなかった `CircularReferenceException` は消した。`ErrorValueTest` で確かめている。あわせて次の2件が直った。
+  - テーブル参照の行番号・列番号に0を使うと、エラー値ではなく例外になる（旧 #1。`t#R0C1+1`・`SUM(t#RxC0)`・`SUM(t#R3Cx)` は `INVALID_REFERENCE`）
+  - `getErrorCells()` と `containsErrorCell()` に、0除算・参照切れ・循環参照のセルが含まれない（旧 #13。呼ばれたときに全セル（テーブルの中も含む）を調べるようにした。`getErrorCells()` は `List<Cell>` を返す。`Book` にも同じメソッドを足し、元のセルだけを返す `getErrorOriginCells()` を足した）
 - 2026-12-06 に、未対応の不具合の再現例をすべて動かし直した。式の計算を `Evaluator`（AST）と `BuiltinFunctions` に移したことで、次の9件が直っていた（f2d62f6 から ec84bb7 までの作り直し）。どれもテストで確かめている。
   - `AVERAGE` に数値が1つもないと0で割ってしまう（旧 #2。Excel と同じく `#DIV/0!` になる）
   - 真偽値に単項の `-` を付けると例外になる（旧 #4。`-true` は -1）

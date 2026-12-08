@@ -42,7 +42,7 @@ total.getValue().asNumber();              // BigDecimal 6000
 | 別シートのもの | `シート名!名前` | `other!x`、`other!t#R1C1`、`SUM(other!g@)` | セル・グループ・テーブルのどれでも参照できる |
 
 ### やってはいけないこと
-- **テーブルの番号に `0` を使わない**。`t#R0C1` や `SUM(t#RxC0)` は、エラー値ではなく**例外**（`IllegalArgumentException`）になり、呼び出し側の処理まで止まります（#1）。範囲より大きい番号（3行のテーブルで `t#R4C1`）は `INVALID_REFERENCE` のエラー値になります。
+- **テーブルの番号は1から**。`t#R0C1`・`SUM(t#RxC0)` や、範囲より大きい番号（3行のテーブルで `t#R4C1`）は `INVALID_REFERENCE` のエラー値になります。
 - Excel風の `A1` や `B2:B10` は使えません。`A1` は「A1という名前のセル」として扱われます。
 
 ---
@@ -147,7 +147,8 @@ book.getFunctions().register("DOUBLE",
 // =DOUBLE(21) → 42
 ```
 
-- 関数は、計算済みの引数（`List<Argument>`）と `FunctionContext`（`mathContext()` を持つ）を受け取り、`Value` を返します。`null` や例外は返さないでください。
+- 関数は、計算済みの引数（`List<Argument>`）と `FunctionContext`（`mathContext()` を持つ）を受け取り、`Value` を返します。`null` や例外は返さないでください。もし関数が例外を投げたり `null` を返したりしたら、そのセルは `WRONG_VALUE` になり、理由（`message()`）に例外の種類とメッセージが入ります。呼び出し側まで例外は届きません。
+- エラーを返すときは `new Value.Error(kind)` か `new Value.Error(kind, "理由")` で作ります。元のセルと式の中の位置は、Picosheet が補います。
 - 引数（`Argument`）は次の3種類です。
   - `Argument.Single(Value value)`：値1つ
   - `Argument.Area`：テーブルの範囲（`rows()`、`columns()`、`get(行, 列)`。番号は1から）。セル1つの参照も、1行1列の `Area` として渡ります
@@ -178,7 +179,7 @@ switch (cell.getValue()) {
     case Value.Text(String t) -> { }                 // 文字列
     case Value.Bool(Boolean b) -> { }                // 論理値
     case Value.DateTime(LocalDateTime dt) -> { }     // 日時（7章）
-    case Value.Error(Value.ErrorKind kind) -> { }    // エラー
+    case Value.Error error -> { }                    // エラー（6章）
 }
 ```
 
@@ -203,6 +204,7 @@ switch (cell.getValue()) {
 | `INVALID_FORMULA` | （ない） | 式を解析できなかった（`1+`、`1e3`、`g@+1` など） |
 
 エラーはそのまま伝わり、最初に起きたエラーの種類が保たれます（`1/0+1` → `DIVIDE_BY_ZERO`）。
+エラー値の `equals` は**種類だけ**を比べます（`new Value.Error(Value.ErrorKind.DIVIDE_BY_ZERO)` と比べられる）。
 
 ### 計算の精度
 - 数値は `BigDecimal` で計算します（`0.1+0.2` → `0.3`）。**Excel と違う点**：Excel は浮動小数点です。
@@ -213,37 +215,39 @@ switch (cell.getValue()) {
 
 ## 6. エラーの見つけ方（**重要**）
 
-`sheet.containsErrorCell()` や `getErrorCells()` で見つかるのは、**式を解析できなかったもの（`INVALID_FORMULA`）だけ**です（#13）。
-計算した結果のエラー（0除算、存在しないセルの参照、循環参照、知らない関数など）は含まれません。
+式の中で起きたことは、すべてエラー値（`Value.Error`）になります。例外が投げられるのは、ない名前のセルを `getCell` に渡すなど、API の使い方を誤ったときだけです（DESIGN.md の 3.14）。
+エラーかどうかは**値**で分かります。`getStatus()` は計算の進み具合（`REQUIRE_CALCULATION`・`UNDER_CALCULATION`・`CALCULATED`）だけを表し、エラーのセルも `CALCULATED` です。
 
-| 例 | 値 | `getStatus()` | `getErrorCells()` に含まれるか |
-|---|---|---|---|
-| `1+`、`1e3` | `INVALID_FORMULA` | ERROR | 含まれる |
-| `ROUND(1.5)` | `UNRECOGNIZED_NAME` | ERROR | **含まれない** |
-| `noSuchCell+1`、`t#R4C1`（範囲外） | `INVALID_REFERENCE` | ERROR | **含まれない** |
-| 循環参照 | `CIRCULAR_REFERENCE` | ERROR | **含まれない** |
-| `1/0` | `DIVIDE_BY_ZERO` | ERROR | **含まれない** |
+### エラー値が持つ情報
+| メソッド | 中身 | 例（セル `s!a` が `1+1/0`） |
+|---|---|---|
+| `kind()` | エラーの種類（5章の表） | `DIVIDE_BY_ZERO` |
+| `origin()` | **最初にエラーが起きたセル**の完全な名前 | `"s!a"` |
+| `message()` | 理由（英語の短い文。文言は変わることがある） | `"Division by zero"` |
+| `position()` | 元のセルの式の中で、エラーが起きた部分の先頭の位置（0始まり）。分からなければ -1 | `2`（`1/0` の先頭） |
 
-計算した結果がエラーなら、`getStatus()` は `ERROR` になります。確かめるときは、**すべてのセルの値が `Value.Error` でないか**を見てください。
-**`sheet.getCells()` にはテーブルの中のセルが含まれない**ので、テーブルは別に調べます（#28）。
+- エラーが伝わっても、この情報は変わりません。`s!b` が `a*10` なら、`s!b` の値も `origin()` は `"s!a"`、`position()` は `2` です。**直すべきなのは `origin()` のセル**です。
+- 式を解析できなかったとき（`INVALID_FORMULA`）は、`position()` が誤りの位置、`message()` が誤りの説明です。
+- 循環参照は、循環しているセルのそれぞれが自分を `origin()` とするエラーになり、`message()` に循環の順（`s!a -> s!b -> s!a`）が入ります。
+
+### 一覧で取り出す
+`Book` と `Sheet` に、呼ばれたときに全セルを調べるメソッドがあります。**テーブルの中のセルも含みます**。並びは完全な名前の順です。
+
+| メソッド | 返すもの |
+|---|---|
+| `containsErrorCell()` | 値がエラーのセルがあるか |
+| `getErrorCells()` | 値がエラーのセルすべて（`List<Cell>`） |
+| `getErrorOriginCells()` | そのうち、そのセルでエラーが起きたもの（伝わってきただけのセルを除く） |
 
 ```java
-for (Sheet sh : book.getSheets()) {
-    List<Cell> cells = new ArrayList<>(sh.getCells());
-    for (Table t : sh.getTables()) {
-        for (int r = 1; r <= t.getRowSize(); r++) {       // 番号は1から
-            for (int c = 1; c <= t.getColSize(); c++) {
-                cells.add(t.getCell(r, c));
-            }
-        }
-    }
-    for (Cell c : cells) {
-        if (c.getValue() instanceof Value.Error(Value.ErrorKind kind)) {
-            System.err.println(c.getFullyQualifiedName() + " " + c.getFormula() + " -> " + kind);
-        }
-    }
+for (Cell c : book.getErrorOriginCells()) {
+    Value.Error e = (Value.Error) c.getValue();
+    System.err.println(c.getFullyQualifiedName() + " " + c.getFormula()
+            + " -> " + e.kind() + " at " + e.position() + ": " + e.message());
 }
 ```
+
+- 再計算を止めている間（`recalcDisable()`）は、計算し直す前の値で調べます。
 
 ---
 
@@ -351,4 +355,4 @@ Book book = new TextLoader().load(new BufferedReader(new FileReader(path)));
 6. 2つ目以降のシートのグループに、セル名で `addCell` していないか
 7. 日時を文字列で入れるなら、ISO 8601 の形（`2026-05-10`、`2026-05-10 03:14`）にしたか。日時と数値を比べていないか
 8. 数値を表示するときに `getValueString()` ではなく `asNumber().toPlainString()` を使ったか
-9. 計算が終わったら、**テーブルの中も含めたすべてのセル**が `Value.Error` でないかを確認したか（`getErrorCells()` だけでは足りない）
+9. 計算が終わったら、`book.getErrorOriginCells()` が空かを確認したか。空でなければ、そのセルの式の `position()` の部分を直す

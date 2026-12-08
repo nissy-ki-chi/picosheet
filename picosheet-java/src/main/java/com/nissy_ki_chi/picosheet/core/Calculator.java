@@ -19,6 +19,7 @@ package com.nissy_ki_chi.picosheet.core;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -26,6 +27,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
 import com.nissy_ki_chi.picosheet.core.Cell.CellType;
@@ -283,8 +285,12 @@ class Calculator {
 				Formula.Parsed parsed = (Formula.Parsed) cell.formula();
 				Evaluator evaluator = new Evaluator(cell.getSheet().getMathContext(), new CellLookup(cell), _book.getFunctions());
 				Value result = evaluator.evaluate(parsed.expr());
+				// このセルで起きたエラーに、元のセルとしてこのセルの名前を入れる(DESIGN.md 3.14)
+				if (result instanceof Value.Error error && error.origin() == null) {
+					result = new Value.Error(error.kind(), cell.getFullyQualifiedName(), error.message(), error.position());
+				}
 				cell.setValue(result);
-				cell.setStatus(result instanceof Value.Error ? CellStatus.ERROR : CellStatus.CALCULATED);
+				cell.setStatus(CellStatus.CALCULATED);
 				stack.pop();
 			} catch (NotYetCalculated e) {
 				// 先に参照先を計算する。cell は計算中のまま待つ
@@ -294,15 +300,25 @@ class Calculator {
 				}
 			} catch (CircularReferenceFound e) {
 				// スタックの e.cell から上の計算中のセルが循環している。循環参照のエラーにする
+				// それぞれのセルが、自分を元のセルとするエラーになる(DESIGN.md 3.14)
 				// (エラーにしたセルは、上に出てきたときに計算済みとして取り除かれる)
+				List<Cell> loop = new ArrayList<>();
 				for (Cell stacked : stack) {
 					if (stacked.getStatus() == CellStatus.UNDER_CALCULATION) {
-						stacked.setValue(CIRCULAR_REFERENCE);
-						stacked.setStatus(CellStatus.ERROR);
+						loop.add(stacked);
 					}
 					if (stacked == e.cell) {
 						break;
 					}
+				}
+				// スタックは上から(あとで積んだ、参照される側から)回るので、参照する向きに並べ直す
+				Collections.reverse(loop);
+				String message = "Circular reference: " + loop.stream()
+						.map(Cell::getFullyQualifiedName).collect(Collectors.joining(" -> "))
+						+ " -> " + loop.get(0).getFullyQualifiedName();
+				for (Cell looped : loop) {
+					looped.setValue(new Value.Error(ErrorKind.CIRCULAR_REFERENCE, looped.getFullyQualifiedName(), message, -1));
+					looped.setStatus(CellStatus.CALCULATED);
 				}
 			}
 		}
@@ -325,8 +341,7 @@ class Calculator {
 	}
 
 	/**
-	 * 計算中のセルを参照した(循環している)ことを知らせる例外です。パッケージの外には出しません。<br>
-	 * 公開している CircularReferenceException とは別のものです。
+	 * 計算中のセルを参照した(循環している)ことを知らせる例外です。パッケージの外には出しません。
 	 */
 	private static final class CircularReferenceFound extends RuntimeException {
 		private static final long serialVersionUID = 1L;
@@ -341,8 +356,9 @@ class Calculator {
 		}
 	}
 
-	private static final Value.Error INVALID_REFERENCE = new Value.Error(ErrorKind.INVALID_REFERENCE);
-	private static final Value.Error CIRCULAR_REFERENCE = new Value.Error(ErrorKind.CIRCULAR_REFERENCE);
+	private static Value.Error referenceNotFound(String name) {
+		return new Value.Error(ErrorKind.INVALID_REFERENCE, "Reference not found: " + name);
+	}
 
 	/**
 	 * 計算しているセルから見た、参照から値を得る口です(DESIGN.md 3.8)。<br>
@@ -364,7 +380,7 @@ class Calculator {
 		public Value valueOf(Expr.Reference reference) {
 			Cell referCell = findCell(reference.reference());
 			if (referCell == null) {
-				return INVALID_REFERENCE;
+				return referenceNotFound(reference.reference());
 			}
 			return valueOf(referCell);
 		}
@@ -372,13 +388,15 @@ class Calculator {
 		@Override
 		public Argument areaOf(Expr.TableReference table) {
 			Range range;
+			Collection<Cell> cells;
 			try {
 				range = _book.getResolver().getRangeFromTable(qualify(table.tableReference()));
+				// Range.getCells() は行ごとの順(左から右、上から下)。範囲の外の行や列があると IllegalArgumentException
+				cells = range.getCells();
 			} catch (ReferenceNotFoundException | IllegalArgumentException e) {
-				return new Argument.Single(INVALID_REFERENCE);
+				return new Argument.Single(referenceNotFound(table.tableReference()));
 			}
-			// Range.getCells() は行ごとの順(左から右、上から下)
-			List<Value> values = valuesOf(range.getCells());
+			List<Value> values = valuesOf(cells);
 			return new ValueArea(range.getRowSize(), range.getColSize(), values);
 		}
 
@@ -388,7 +406,7 @@ class Calculator {
 			try {
 				cells = _book.getResolver().getCellsFromGroup(qualify(group.groupReference()));
 			} catch (ReferenceNotFoundException e) {
-				return new Argument.Single(INVALID_REFERENCE);
+				return new Argument.Single(referenceNotFound(group.groupReference()));
 			}
 			return new ValueBag(valuesOf(cells));
 		}
@@ -464,7 +482,8 @@ class Calculator {
 			}
 			try {
 				return _book.getResolver().getCell(referenceCellName, defaultTable);
-			} catch (ReferenceNotFoundException e) {
+			} catch (ReferenceNotFoundException | IllegalArgumentException e) {
+				// テーブルの行番号・列番号が0のときは IllegalArgumentException になる(TODO #1)
 				return null;
 			}
 		}

@@ -182,6 +182,47 @@ public class Book {
 	}
 
 	/**
+	 * このブックに、値がエラーのセルがあるかを返します。テーブルの中のセルも調べます(DESIGN.md 3.14)。
+	 * @return 値がエラーのセルがある場合true、なければfalse
+	 */
+	public boolean containsErrorCell() {
+		for (Sheet sheet : this._sheets.values()) {
+			if (sheet.containsErrorCell()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * このブックの、値がエラーのセルを返します。テーブルの中のセルも含みます(DESIGN.md 3.14)。<br>
+	 * 呼ばれたときに全セルを調べます。並びは完全修飾セル名の順です。
+	 * @return 値がエラーのセル。なければ空のリスト
+	 */
+	public List<Cell> getErrorCells() {
+		List<Cell> errorCells = new ArrayList<Cell>();
+		for (Sheet sheet : this._sheets.values()) {
+			errorCells.addAll(sheet.getErrorCells());
+		}
+		errorCells.sort(null);
+		return errorCells;
+	}
+
+	/**
+	 * このブックの、値がエラーのセルのうち、そのセルでエラーが起きたもの(エラーの元のセル)だけを返します(DESIGN.md 3.14)。<br>
+	 * ほかのセルから伝わったエラーのセルは含みません。並びは完全修飾セル名の順です。
+	 * @return エラーの元のセル。なければ空のリスト
+	 */
+	public List<Cell> getErrorOriginCells() {
+		List<Cell> originCells = new ArrayList<Cell>();
+		for (Sheet sheet : this._sheets.values()) {
+			originCells.addAll(sheet.getErrorOriginCells());
+		}
+		originCells.sort(null);
+		return originCells;
+	}
+
+	/**
 	 * 既存のシートのシート名を変更します。<br>
 	 * 変更対象のシートが存在しない場合、ReferenceNotFoundExceptionが発生します。<br>
 	 * 変更後のシート名を持つシートがすでに存在していた場合、そのシートオブジェクトは削除されます。<br>

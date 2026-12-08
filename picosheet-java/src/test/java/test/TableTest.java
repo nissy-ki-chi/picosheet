@@ -676,7 +676,7 @@ public class TableTest extends TestCase {
 		assertTrue(t1r1c1.getStatus() == CellStatus.CALCULATED);
 		
 		Cell t1r1c2 = sheet.getCell("circular2#R1C2").setFormula("SUM(circular1#)");
-		assertTrue((t1r1c2.getStatus() == CellStatus.ERROR) &&
+		assertTrue((t1r1c2.getStatus() == CellStatus.CALCULATED) &&
 				(t1r1c2.getValue() instanceof Value.Error) &&
 				(t1r1c2.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE));
 		
@@ -696,11 +696,11 @@ public class TableTest extends TestCase {
 		assertTrue(t1r1c1.getStatus() == CellStatus.CALCULATED);
 		
 		Cell t2r1c1 = sheet.getCell("circular2#R1C1").setFormula("SUM(circular1#)");
-		assertTrue((t2r1c1.getStatus() == CellStatus.ERROR) &&
+		assertTrue((t2r1c1.getStatus() == CellStatus.CALCULATED) &&
 				(t2r1c1.getValue() instanceof Value.Error) &&
 				(t2r1c1.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE));
 		
-		assertTrue((t1r1c1.getStatus() == CellStatus.ERROR) &&
+		assertTrue((t1r1c1.getStatus() == CellStatus.CALCULATED) &&
 				(t1r1c1.getValue() instanceof Value.Error) &&
 				(t1r1c1.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE));
 	}

@@ -693,9 +693,9 @@ public class CalculationTest extends TestCase {
 
 		// エラー
 		cell.setFormula("SUM(1,2,3)SUM(8)");
-		assertEquals(CellStatus.ERROR, cell.getStatus());
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 		cell.setFormula("SUM(1,2,3)(SUM(8))");
-		assertEquals(CellStatus.ERROR, cell.getStatus());
+		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
 
 		// 左端に関数
 		cell.setFormula("SUM(8)");

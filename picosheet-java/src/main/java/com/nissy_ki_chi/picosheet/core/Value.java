@@ -86,8 +86,8 @@ public sealed interface Value {
 	 * @throws IllegalStateException エラーでない場合
 	 */
 	default ErrorKind asErrorKind() {
-		if (this instanceof Error(ErrorKind kind)) {
-			return kind;
+		if (this instanceof Error error) {
+			return error.kind();
 		}
 		throw new IllegalStateException("Not an error: " + this);
 	}
@@ -146,12 +146,73 @@ public sealed interface Value {
 	}
 
 	/**
-	 * エラーを表します。<br>
-	 * 元になったセルや式の中の位置など、種類のほかに持たせる情報は未決定です(DESIGN.md 4.4)。
+	 * エラーを表します(DESIGN.md 3.14)。<br>
+	 * 種類のほかに、最初にエラーが起きたセル(元のセル)、理由、元のセルの式の中の位置を持ちます。
+	 * エラーがほかのセルに伝わっても、これらは変わりません。<br>
+	 * セルの値になったエラーには、いつも元のセルが入っています。
+	 * 関数が<code>new Value.Error(kind)</code>で作ったエラーには、計算する側が位置と元のセルを補います。<br>
+	 * <code>equals</code>と<code>hashCode</code>は種類だけで決めます(Excel と同じく、エラーは種類で区別します)。
+	 * 元のセルなどを比べるときは、取り出して比べてください。
+	 * @param kind エラーの種類
+	 * @param origin 最初にエラーが起きたセルの完全な名前(<code>s1!a</code>、<code>s1!t#R1C2</code> など)。まだ決まっていなければ null
+	 * @param message 理由。英語の短い文で、決まった文言は約束しません。null を渡すと、種類ごとの決まった文になります
+	 * @param position 元のセルの式の中の位置(0始まり、DESIGN.md 3.7)。分からなければ -1
 	 */
-	record Error(ErrorKind kind) implements Value {
+	record Error(ErrorKind kind, String origin, String message, int position) implements Value {
+		/**
+		 * @throws IllegalArgumentException position が -1 より小さい場合
+		 */
 		public Error {
 			Objects.requireNonNull(kind, "Error kind cannot be null");
+			if (message == null) {
+				message = defaultMessage(kind);
+			}
+			if (position < -1) {
+				throw new IllegalArgumentException("Position must be -1 or more: " + position);
+			}
+		}
+
+		/**
+		 * 種類だけを指定してエラーを作ります。理由は種類ごとの決まった文になります。
+		 * @param kind エラーの種類
+		 */
+		public Error(ErrorKind kind) {
+			this(kind, null, null, -1);
+		}
+
+		/**
+		 * 種類と理由を指定してエラーを作ります。
+		 * @param kind エラーの種類
+		 * @param message 理由
+		 */
+		public Error(ErrorKind kind, String message) {
+			this(kind, null, message, -1);
+		}
+
+		/**
+		 * 種類が同じなら等しいとします。
+		 */
+		@Override
+		public boolean equals(Object obj) {
+			return obj instanceof Error other && kind == other.kind;
+		}
+
+		@Override
+		public int hashCode() {
+			return kind.hashCode();
+		}
+
+		private static String defaultMessage(ErrorKind kind) {
+			return switch (kind) {
+				case DIVIDE_BY_ZERO -> "Division by zero";
+				case WRONG_VALUE -> "Wrong type of value";
+				case INVALID_REFERENCE -> "Reference not found";
+				case UNRECOGNIZED_NAME -> "Unrecognized name";
+				case INVALID_NUMBER -> "Invalid number";
+				case NOT_AVAILABLE -> "Value not available";
+				case CIRCULAR_REFERENCE -> "Circular reference";
+				case INVALID_FORMULA -> "Invalid formula";
+			};
 		}
 	}
 

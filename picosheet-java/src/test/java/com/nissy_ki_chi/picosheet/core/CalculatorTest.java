@@ -48,7 +48,7 @@ public class CalculatorTest extends TestCase {
 	}
 
 	private static void assertCircular(Cell cell) {
-		assertEquals(CellStatus.ERROR, cell.getStatus());
+		assertEquals(Cell.CellStatus.CALCULATED, cell.getStatus());
 		assertTrue(cell.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.CIRCULAR_REFERENCE, cell.getValue().asErrorKind());
 	}

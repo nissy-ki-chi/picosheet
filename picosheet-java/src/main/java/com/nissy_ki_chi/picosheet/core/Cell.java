@@ -29,7 +29,8 @@ import java.util.regex.Pattern;
  *
  * セルにはいくつかの種類および状態があります。
  * セルの種類には空、数値、文字列、日時、式があります。種類の情報は<code>getCellType()</code>で得ることができます。<br>
- * セルの状態には計算必要、計算中、計算済み、エラーがあります。状態の情報は<code>getCellStatus()</code>で得ることができます。<br>
+ * セルの状態には計算必要、計算中、計算済みがあります。状態の情報は<code>getStatus()</code>で得ることができます。
+ * エラーかどうかは、状態ではなく値(<code>Value.Error</code>)で分かります(DESIGN.md 3.14)。<br>
  *
  * セルの値は保持しているデータの種類や式の計算結果によって変化しますが、<code>getValue()</code>で得ることができるのはValue型オブジェクトです。
  * Value型オブジェクトはセルの値を表す不変のデータ型です。<br>
@@ -62,11 +63,7 @@ public abstract class Cell implements Comparable<Cell> {
 		/**
 		 * 計算済みであることを示すセルステータスです。
 		 */
-		CALCULATED,
-		/**
-		 * エラーであることを示すセルステータスです。このセルを参照するセルはすべてエラーとなります。
-		 */
-		ERROR
+		CALCULATED
 	}
 
 	// セルのタイプを表す
@@ -206,7 +203,7 @@ public abstract class Cell implements Comparable<Cell> {
 			case Value.Bool(Boolean bool) -> bool.toString();
 			case Value.DateTime(LocalDateTime dateTime) -> DateTimes.format(dateTime);
 			// エラーの種類の名前を # と ! で囲む(DESIGN.md 3.11)
-			case Value.Error(Value.ErrorKind kind) -> "#" + kind.name() + "!";
+			case Value.Error error -> "#" + error.kind().name() + "!";
 			case Value.Numeric(BigDecimal number) -> number.toString();
 			case Value.Text(String text) -> text;
 		};
@@ -336,9 +333,6 @@ public abstract class Cell implements Comparable<Cell> {
 		// セルの状態を「計算必要」とし、セルの計算を行う
 		this._status = CellStatus.REQUIRE_CALCULATION;
 		getCalculator().calc(this);
-
-		// 計算済み…シートのエラーセルからこのセルを削除(もしあれば)
-		getSheet().removeErrorCell(this);
 		return this;
 	}
 
@@ -503,11 +497,11 @@ public abstract class Cell implements Comparable<Cell> {
 
 		// 式を解析して格納する
 		this._formula = FormulaParser.makeFormula(formula);
-		if (this._formula instanceof Formula.Invalid) {
-			// 解析できなかった場合、エラーにする
-			this._status = CellStatus.ERROR;
-			this._value = new Value.Error(Value.ErrorKind.INVALID_FORMULA);
-			getSheet().addErrorCell(this);
+		if (this._formula instanceof Formula.Invalid invalid) {
+			// 解析できなかった場合、解析で分かった位置と理由を持つエラーにする(DESIGN.md 3.14)
+			this._status = CellStatus.CALCULATED;
+			this._value = new Value.Error(Value.ErrorKind.INVALID_FORMULA, getFullyQualifiedName(), invalid.message(),
+					invalid.position());
 			getCalculator().recalcReferencingCells(this);
 			return this;
 		}
@@ -526,10 +520,6 @@ public abstract class Cell implements Comparable<Cell> {
 		// セルの状態を「計算必要」とし、セルの計算を行う
 		this._status = CellStatus.REQUIRE_CALCULATION;
 		getCalculator().calc(this);
-
-		// 計算済み…シートのエラーセルからこのセルを削除(もしあれば)
-		//TODO: 上の計算処理はdisableで計算されないことがある。エラーセルからの削除はこのセルが計算済みステータス、エラーか否かを判断して行うべき。
-		getSheet().removeErrorCell(this);
 		return this;
 	}
 

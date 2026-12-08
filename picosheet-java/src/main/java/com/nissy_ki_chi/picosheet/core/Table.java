@@ -624,11 +624,14 @@ public class Table implements CellGroupReference {
 
 	/**
 	 * このテーブルの指定された位置のCellオブジェクトを返します
-	 * @param rowPos 行位置
-	 * @param colPos 列位置
+	 * @param rowPos 行位置(1から)
+	 * @param colPos 列位置(1から)
 	 * @return 指定された位置のCellオブジェクト
+	 * @throws IllegalArgumentException 位置がテーブルの外の場合
 	 */
 	public Cell getCell(int rowPos, int colPos) {
+		if (rowPos < 1) throw new IllegalArgumentException("rowPosは1以上でなければなりません。" + rowPos);
+		if (colPos < 1) throw new IllegalArgumentException("colPosは1以上でなければなりません。" + colPos);
 		if (getRowSize() < rowPos) throw new IllegalArgumentException("rowPosが大きすぎます。" + rowPos);
 		if (_colSize < colPos) throw new IllegalArgumentException("colPosが大きすぎます。" + colPos);
 		

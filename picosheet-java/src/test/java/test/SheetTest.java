@@ -21,7 +21,7 @@ package test;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
-import java.util.Map;
+import java.util.List;
 
 import com.nissy_ki_chi.picosheet.core.Book;
 import com.nissy_ki_chi.picosheet.core.Cell;
@@ -262,12 +262,12 @@ public class SheetTest extends TestCase {
 		// セル名が変更された場合、それを参照しているセルの結果も変わらなければならない
 		assertEquals(Cell.CellStatus.CALCULATED, c2.getStatus());
 		assertEquals(new BigDecimal("101"), c2.getValue().asNumber());
-		assertEquals(Cell.CellStatus.ERROR, c3.getStatus());
+		assertEquals(Cell.CellStatus.CALCULATED, c3.getStatus());
 		assertTrue(c3.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.INVALID_REFERENCE, c3.getValue().asErrorKind());
 
 		sheet.renameCell("c1", "c10");
-		assertEquals(Cell.CellStatus.ERROR, c2.getStatus());
+		assertEquals(Cell.CellStatus.CALCULATED, c2.getStatus());
 		assertTrue(c2.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.INVALID_REFERENCE, c2.getValue().asErrorKind());
 		assertEquals(Cell.CellStatus.CALCULATED, c3.getStatus());
@@ -276,7 +276,7 @@ public class SheetTest extends TestCase {
 		sheet.renameCell("c10", "c1");
 		assertEquals(Cell.CellStatus.CALCULATED, c2.getStatus());
 		assertEquals(new BigDecimal("101"), c2.getValue().asNumber());
-		assertEquals(Cell.CellStatus.ERROR, c3.getStatus());
+		assertEquals(Cell.CellStatus.CALCULATED, c3.getStatus());
 		assertTrue(c3.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.INVALID_REFERENCE, c3.getValue().asErrorKind());
 
@@ -317,10 +317,10 @@ public class SheetTest extends TestCase {
 		sheet.addCell("cell1").setFormula("1+*1");
 		sheet.addCell("cell2").setFormula("1+/2");
 		sheet.addCell("cell3").setFormula("1+*3");
-		Map<String, Cell> errorCells = sheet.getErrorCells();
+		List<Cell> errorCells = sheet.getErrorCells();
 		assertEquals(3, errorCells.size());
 
-		// getErrorCells()で取得したMapを変更しても影響がないこと
+		// getErrorCells()で取得したListを変更しても影響がないこと
 		errorCells.clear();
 		assertEquals(3, sheet.getErrorCells().size());
 
