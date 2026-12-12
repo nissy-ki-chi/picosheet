@@ -682,7 +682,7 @@ while (!stack.isEmpty()) {
 
 **注意**
 - 内部のパッケージのクラスは、別のパッケージから呼ぶために `public` になる。`module-info` を入れるまでは、利用者からも見える。
-- `module-info` は、分けたあとの形が落ち着いてから別の段階で入れる（#43）。`exports` するのは公開のパッケージ（`com.nissy_ki_chi.picosheet` と `...io`）だけ。
+- `module-info` は、分けたあとの形が落ち着いてから別の段階で入れる（#43。3.16 で入れた）。`exports` するのは公開のパッケージ（`com.nissy_ki_chi.picosheet` と `...io`）だけ。
 
 **作ったときに決めたこと**（2026-12-13）
 - 関数の一覧の中身は、`internal` の `FunctionTable` に置く。`FunctionRegistry` はこれを包み、`Calculator` はパッケージの中だけのメソッド `FunctionRegistry.table()` で取り出して `Evaluator` に渡す。遅延評価の関数（`LazyFunction`）と関数を探す処理は、`FunctionTable` と `BuiltinFunctions`・`Evaluator` の間（`internal` の中）だけで使う。
@@ -691,6 +691,28 @@ while (!stack.isEmpty()) {
 - `Book.getCell(String)` は完全な名前（`シート名!セル名`、`s1!t#R1C2`）だけを受け付け、シート名がなければ `IllegalArgumentException` にする。「今のシート」を公開しないため。
 - `TextLoader` は、読み込んでいるシートを自分で持ち、セルとテーブルをそのシートに作る。これで、2つ目以降のシートのセルも最初のシートに入っていた不具合（#8）が直った。
 - `Calculator` と `Cell` のパッケージの中だけのメソッドを確かめるテスト（`CalculatorTest`、`ErrorValueTest`）は、テストの `com.nissy_ki_chi.picosheet` パッケージに置く。式の部品のテストは `com.nissy_ki_chi.picosheet.internal` に置く。
+
+### 3.16 `module-info` で内部のパッケージを隠す（2026-12-13、#43）
+`src/main/java/module-info.java` を作り、モジュール `com.nissy_ki_chi.picosheet` にしました。
+
+```java
+module com.nissy_ki_chi.picosheet {
+    requires transitive java.xml;
+    exports com.nissy_ki_chi.picosheet;
+    exports com.nissy_ki_chi.picosheet.io;
+}
+```
+
+- `exports` するのは公開の2つのパッケージだけ。`internal` は `exports` しないので、jar をモジュールパスに置いた利用者は、`internal` の `public` なクラスを使えない（コンパイルの誤りになる）。
+- `java.xml` は `requires transitive` にする。`XMLWriter.write` が `org.w3c.dom.Document` を返すので、利用者のモジュールも `java.xml` を読める必要がある。ほかに使っている JDK のモジュールは `java.base` だけ。
+- `module-info` を入れたので、jar のマニフェストの `Automatic-Module-Name` は消した（モジュールの名前は `module-info` で決まり、マニフェストの値は使われない）。
+
+**テスト**
+- Maven の設定は変えずに済んだ。maven-surefire-plugin は `module-info` を見つけると、本体をモジュールパスに置き、テストのクラスを本体のモジュールに足して実行する。テストのパッケージ（`test`、`internal` など）はそのまま動く（286件）。
+
+**確かめたこと**
+- 本体を使う小さなモジュールを別に作り、モジュールパスでは公開のパッケージが使えること（`Book.getCell`、`XMLWriter.write` の `Document`）と、`internal` のクラスを書くとコンパイルの誤りになることを確かめた。
+- クラスパスに置いた場合は、今までどおり `internal` も見える。これはモジュールの仕組みの限界で、パッケージの名前（`internal`）で内部であることを示す（3.15）。
 
 ---
 

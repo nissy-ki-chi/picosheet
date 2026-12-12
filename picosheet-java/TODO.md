@@ -49,10 +49,10 @@
 | 37 | 設計 | 数値を `String` で渡す必要がある（`setNumberValue("1200")`）。`setValue(String)` は文字列から型を推測する（日付の書式をいくつも試す） | `BigDecimal`、`long`、`LocalDate` などを受け取るメソッドにする。文字列からの推測は、読み込み用の機能として分ける | `Cell.setValue`、`Cell.setNumberValue` | #23 |
 | 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。今あるのは独自のテキスト形式（`TextLoader`）と XML だけ | モデル全体（セル・式・グループ・テーブル）を JSON で渡し、すべての値とエラーをまとめて JSON で返す | `io/` | #5、旧 #8 |
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
-| 43 | 設計 | `module-info.java` がない。内部のパッケージ（`com.nissy_ki_chi.picosheet.internal`）のクラスは、別のパッケージから呼ぶために `public` なので、利用者からも見える（2026-12-13、#30 の残り） | 3.15 の分け方が落ち着いたら `module-info.java` を作り、公開のパッケージ（`com.nissy_ki_chi.picosheet`、`...io`）だけを `exports` する。JUnit 4 のテストがモジュールの中を見られるように、Maven の設定も確かめる | `pom.xml`、`internal` パッケージ | 旧 #30 |
 
 ## 対応済み
-- 公開するパッケージと内部のパッケージを分けた（旧 #30、旧 #38、旧 #22。DESIGN.md 3.15）。`core` を `com.nissy_ki_chi.picosheet`（公開）と `...internal`（式の解析と計算）に分け、`util` を `...io` にした。`Resolver`・`Calculator`・`Row`・`RowsChunk` は公開のパッケージの中でパッケージプライベートにし、`Book.getResolver()` もパッケージの中だけにした（代わりに `Book.getCell("シート名!セル名")`）。jar のマニフェストに `Automatic-Module-Name` を書いた。`module-info` は #43 に残す
+- `module-info.java` を作り、公開の2つのパッケージ（`com.nissy_ki_chi.picosheet`、`...io`）だけを `exports` した（旧 #43。DESIGN.md 3.16）。モジュールパスでは `internal` が使えないことを確かめた。マニフェストの `Automatic-Module-Name` は消した
+- 公開するパッケージと内部のパッケージを分けた（旧 #30、旧 #38、旧 #22。DESIGN.md 3.15）。`core` を `com.nissy_ki_chi.picosheet`（公開）と `...internal`（式の解析と計算）に分け、`util` を `...io` にした。`Resolver`・`Calculator`・`Row`・`RowsChunk` は公開のパッケージの中でパッケージプライベートにし、`Book.getResolver()` もパッケージの中だけにした（代わりに `Book.getCell("シート名!セル名")`）。jar のマニフェストに `Automatic-Module-Name` を書いた。`module-info` は旧 #43 で作った
   - 試作のクラス（`HogeShell`、`HogeCacheShell`）と作りかけのラッパー（`Elastic*`）を、テストと一緒に消した（旧 #38、旧 #22）
   - `TextLoader` でシートを2つ以上書いても、セルがすべて最初のシートに入る（旧 #8。読み込んでいるシートにセルとテーブルを作るようにした。`TextLoaderTest.testLoadMultipleSheets`）
 - エラーの伝え方を決め、作った（旧 #35。DESIGN.md 3.14）。式の中で起きたことはすべてエラー値になり、エラー値は元のセル・理由・式の中の位置を持つ。登録した関数が例外を投げたり `null` を返したりしたときは `WRONG_VALUE` にし、セルが「計算中」のまま残ることもなくなった。セルの状態 `ERROR` と、使われていなかった `CircularReferenceException` は消した。`ErrorValueTest` で確かめている。あわせて次の2件が直った。

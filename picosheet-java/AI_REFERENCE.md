@@ -6,7 +6,7 @@ JavaのコードからPicosheetを使う計算処理を書くときの資料で�
 
 不具合の詳しい内容と再現例は [TODO.md](TODO.md) にあります。本文の「(#1)」などは TODO.md の番号です。不具合が直ったら、この資料も合わせて直してください。
 
-使うパッケージは `com.nissy_ki_chi.picosheet`（ブック・シート・セル・値・関数）と `com.nissy_ki_chi.picosheet.io`（読み書き）だけです。`com.nissy_ki_chi.picosheet.internal` は公開 API ではないので、`public` なクラスがあっても使わないでください（DESIGN.md 3.15）。
+使うパッケージは `com.nissy_ki_chi.picosheet`（ブック・シート・セル・値・関数）と `com.nissy_ki_chi.picosheet.io`（読み書き）だけです。`com.nissy_ki_chi.picosheet.internal` は公開 API ではないので、`public` なクラスがあっても使わないでください（DESIGN.md 3.15）。モジュールとして使う場合は、`module-info.java` に `requires com.nissy_ki_chi.picosheet;` と書きます（`internal` はモジュールの外から使えません。DESIGN.md 3.16）。
 
 ---
 
