@@ -50,7 +50,7 @@
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | |
 | 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode` | |
 | 37 | 設計 | 数値を `String` で渡す必要がある（`setNumberValue("1200")`）。`setValue(String)` は文字列から型を推測する（日付の書式をいくつも試す） | `BigDecimal`、`long`、`LocalDate` などを受け取るメソッドにする。文字列からの推測は、読み込み用の機能として分ける | `Cell.setValue`、`Cell.setNumberValue` | #23 |
-| 38 | 設計 | 本体の jar に、試作のクラス（`HogeShell`、`HogeCacheShell`）と、作りかけのラッパー（`Elastic*`）が入っている | 試作のクラスは削除する。ラッパーは、必要かどうかを決めてから作り直すか削除する | `util/HogeShell`、`util/HogeCacheShell`、`Elastic*Wrapper` | #22 |
+| 38 | 設計 | 本体の jar に、試作のクラス（`HogeShell`、`HogeCacheShell`）と、作りかけのラッパー（`Elastic*`）が入っている | **方針を決めた（2026-12-13、[DESIGN.md](DESIGN.md) の 3.15）**：試作のクラスと `Elastic*` のラッパーは、テストと一緒に消す。`ConcurrentBookWrapper` は #31 で作り直すまで残す | `util/HogeShell`、`util/HogeCacheShell`、`Elastic*Wrapper` | #22 |
 | 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。今あるのは独自のテキスト形式（`TextLoader`）と XML だけ | モデル全体（セル・式・グループ・テーブル）を JSON で渡し、すべての値とエラーをまとめて JSON で返す | `util/` | #5、#8 |
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 

@@ -658,6 +658,31 @@ while (!stack.isEmpty()) {
 **関係する TODO**
 - #35 はこの節で方針を決めて作った。#13 と #1 も直った（2026-12-09）。
 
+### 3.15 公開するパッケージと内部のパッケージを分ける（2026-12-13、#30）
+パッケージを、公開する `com.nissy_ki_chi.picosheet` と、内部の `com.nissy_ki_chi.picosheet.internal` の2つに分けます。`module-info` はこの段階では作らず、jar のマニフェストに `Automatic-Module-Name: com.nissy_ki_chi.picosheet` を書きます。
+
+**分け方（今の案）**
+- 公開：`Book`、`Sheet`、`Cell`、`Table`、`Group`、`Range`、`Value`、関数の API（`SheetFunction`、`FunctionSpec`、`ParameterKind`、`Argument`、`FunctionContext`、`FunctionRegistry`）、例外。
+- 内部：`Resolver`、`Calculator`、`Evaluator`、`FormulaParser`、`Expr`、`Token`、`Row`、`RowsChunk` など、計算と式の部品。
+- `Book.getResolver()` はなくし、代わりに `Book.getCell(String)` を置く。`core` の外で `Resolver` を使っていたのは `getCell` と `setCurrentSheet` だけ（`TextLoader` とテスト）で、`setCurrentSheet` に当たるものは公開しない。
+- `Formula` は今回は公開せず、内部に置く（4.5）。
+  - **理由**：式の誤りの位置は、セルのエラー値（3.14）から取れる。式を事前に確かめる API は、#39（JSON の入出力）や #40（値の由来）を作るときに、要るものに合わせて決める。後から公開することはできるが、公開したものを引っ込めるのは難しい。
+  - 公開するときも `Expr` は内部のままにし、入口は `Formula.parse(formulaString)` のように `Formula` の側に置く（3.6）。
+- 数値の値の名前は `Value.Numeric` にする（4.6）。
+  - **理由**：`Value` の内側で `Number` と書くと `java.lang.Number` を隠し、利用者のコードで紛らわしい。
+- 読み込みと書き出し（`TextLoader`、`XMLReader`、`XMLWriter`、`SimpleReader`、`SimpleWriter`）は、公開の `com.nissy_ki_chi.picosheet.io` に移す。利用者が使う機能なので、内部にはしない。
+- 試作のクラス（`HogeShell`、`HogeCacheShell`）と、作りかけのラッパー（`ElasticBookWrapper`、`ElasticSheetWrapper`、`ElasticCellWrapper`）は、テストと一緒に消す（#38、#22）。
+- `ConcurrentBookWrapper` は、#31 で作り直すまで公開のパッケージに残す。
+
+**理由**
+- 内部であることを示すのに一番効くのは、パッケージの名前（`internal`）。`module-info` の `exports` は、利用者が jar をモジュールパスに置いたときだけ効き、クラスパスに置くと無視されて `public` なクラスはすべて見える。どちらに置かれても内部と分かるようにするには、パッケージを分ける必要がある。
+- 1つのパッケージのまま `public` を外すだけでは足りない。公開するクラス（`Cell` など）が内部のクラス（`Calculator` など）を呼ぶので、内部のクラスも別のパッケージから呼べる形にする必要がある。
+- `module-info` を後にするのは、パッケージの付け替え（ほぼ全ファイルが変わる）と、モジュールの設定（Maven のテストの設定などでつまずきやすい）を混ぜないため。`Automatic-Module-Name` を書いておけば、モジュールとしての名前は今から決まる。
+
+**注意**
+- 内部のパッケージのクラスは、別のパッケージから呼ぶために `public` になる。`module-info` を入れるまでは、利用者からも見える。
+- `module-info` は、分けたあとの形が落ち着いてから別の段階で入れる。`exports` するのは公開のパッケージだけ。
+
 ---
 
 ## 4. 未決定事項
@@ -674,11 +699,10 @@ while (!stack.isEmpty()) {
 （2026-12-08 に決定。3.14 に移した）
 
 ### 4.5 `Formula` を公開するか
-- セルが「元の式の文字列」と「解析した `Expr`」を組で持つための型。作ることと形は 3.6 で決めた（2026-11-24）。残っているのは、公開するかどうか。
-- 公開すれば、式を事前に解析して誤りを確かめたり、AI に誤りの位置を返したりする API の入口になる。その場合も `Expr` は内部のままにし、参照しているセルの一覧や誤りの位置だけを公開する。
+（2026-12-13 に決定。3.15 に移した）
 
 ### 4.6 `Value.Number` の名前
-- `Value` の内側で `Number` と書くと `java.lang.Number` を隠してしまう。利用者のコードで紛らわしくないか、別の名前（`Num` など）にするか。
+（2026-12-13 に決定。3.15 に移した）
 
 ### 4.7 書式（表示の形）
 - 日時の見せ方は国や人によって違う（`DD-MM-YYYY`、`MM-DD-YYYY` など）。数値の桁区切りなども同じ。いずれ書式にあたる機能が要る。
