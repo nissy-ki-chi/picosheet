@@ -23,12 +23,12 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.List;
 
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.Value;
-import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
-import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
-import com.nissy_ki_chi.picosheet.core.Sheet;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.Cell;
+import com.nissy_ki_chi.picosheet.Value;
+import com.nissy_ki_chi.picosheet.Value.ErrorKind;
+import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
+import com.nissy_ki_chi.picosheet.Sheet;
 
 import junit.framework.TestCase;
 
@@ -72,7 +72,7 @@ public class SheetTest extends TestCase {
 
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Sheet#Sheet()} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Sheet#Sheet()} のためのテスト・メソッド。
 	 */
 	public void testSheet() throws Exception {
 		book.addSheet("newsheet");
@@ -143,7 +143,7 @@ public class SheetTest extends TestCase {
 
 	}
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Sheet#getName()} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Sheet#getName()} のためのテスト・メソッド。
 	 */
 	public void testGetName() {
 		Sheet sheet;
@@ -156,7 +156,7 @@ public class SheetTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Sheet#getBook()} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Sheet#getBook()} のためのテスト・メソッド。
 	 */
 	public void testGetBook() {
 		try {
@@ -168,7 +168,7 @@ public class SheetTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Sheet#addCell(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Sheet#addCell(java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testAddCell() {
 		try {
@@ -206,7 +206,7 @@ public class SheetTest extends TestCase {
 }
 	
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Sheet#getCell(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Sheet#getCell(java.lang.String)} のためのテスト・メソッド。
 	 * @throws Exception
 	 */
 	public void testGetCell() throws Exception {
@@ -229,7 +229,7 @@ public class SheetTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Sheet#renameCell(java.lang.String, java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Sheet#renameCell(java.lang.String, java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testRenameCell() {
 		try {
@@ -283,7 +283,7 @@ public class SheetTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Sheet#deleteCell(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Sheet#deleteCell(java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testDeleteCell() {
 		try {

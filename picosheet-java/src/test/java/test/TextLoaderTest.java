@@ -20,9 +20,9 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.StringReader;
 
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.PicosheetException;
-import com.nissy_ki_chi.picosheet.util.TextLoader;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.PicosheetException;
+import com.nissy_ki_chi.picosheet.io.TextLoader;
 
 import junit.framework.TestCase;
 
@@ -65,11 +65,11 @@ public class TextLoaderTest extends TestCase {
 			fail();
 		}
 
-		assertEquals("123.456", book.getResolver().getCell("cell1").getValue().asNumber().toString());
-		assertEquals("2233444", book.getResolver().getCell("cell2").getValue().asNumber().toString());
-		assertEquals("2233567.456", book.getResolver().getCell("cell3").getValue().asNumber().toString());
-		assertEquals("123.999", book.getResolver().getCell("myTable#R1C1").getValue().asNumber().toString());
-		assertEquals("999.9999", book.getResolver().getCell("myTable#R10C10").getValue().asNumber().toString());
+		assertEquals("123.456", book.getCell("hogeSheet!cell1").getValue().asNumber().toString());
+		assertEquals("2233444", book.getCell("hogeSheet!cell2").getValue().asNumber().toString());
+		assertEquals("2233567.456", book.getCell("hogeSheet!cell3").getValue().asNumber().toString());
+		assertEquals("123.999", book.getCell("hogeSheet!myTable#R1C1").getValue().asNumber().toString());
+		assertEquals("999.9999", book.getCell("hogeSheet!myTable#R10C10").getValue().asNumber().toString());
 	}
 
 
@@ -99,7 +99,53 @@ public class TextLoaderTest extends TestCase {
 		TextLoader pl2 = new TextLoader(book);
 		pl2.load(new BufferedReader(new StringReader(nextLoad)));
 
-		assertEquals("12345", book.getResolver().getCell("fuga").getValue().asNumber().toString());
+		assertEquals("12345", book.getCell("mySheet!fuga").getValue().asNumber().toString());
+	}
+
+	/**
+	 * シートを2つ以上書いたとき、セルとテーブルはそれぞれのシートに入ること(#8)。
+	 * 式の中の完全な名前でない参照は、そのセルのシートのセルを指す。
+	 */
+	public void testLoadMultipleSheets() throws IOException, PicosheetException {
+		String loadString = "beginbook name=b\n" +
+							"beginsheet name=s1\n" +
+							"begincell\n" +
+							"x=1\n" +
+							"endcell\n" +
+							"endsheet\n" +
+							"beginsheet name=s2\n" +
+							"begincell\n" +
+							"x=10\n" +
+							"y==x*2\n" +
+							"endcell\n" +
+							"begintable name=t# rowsize=1 colsize=1\n" +
+							"R1C1=5\n" +
+							"endtable\n" +
+							"endsheet\n" +
+							"endbook\n";
+
+		Book book = new TextLoader().load(new BufferedReader(new StringReader(loadString)));
+
+		assertEquals(1, book.getSheet("s1").getCells().size());
+		assertEquals("1", book.getCell("s1!x").getValueString());
+		assertEquals("10", book.getCell("s2!x").getValueString());
+		assertEquals("20", book.getCell("s2!y").getValueString());
+		assertEquals("5", book.getCell("s2!t#R1C1").getValueString());
+		assertFalse(book.getSheet("s1").tableExists("t#"));
+	}
+
+	/**
+	 * Book.getCell は完全な名前だけを受け付けること。
+	 */
+	public void testBookGetCellNeedsSheetName() throws IOException, PicosheetException {
+		Book book = new TextLoader().load(new BufferedReader(new StringReader(
+				"beginbook name=b\nbeginsheet name=s1\nbegincell\nx=1\nendcell\nendsheet\nendbook\n")));
+		try {
+			book.getCell("x");
+			fail();
+		} catch (IllegalArgumentException e) {
+			// 期待どおり
+		}
 	}
 
 }

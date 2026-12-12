@@ -85,6 +85,17 @@
 					</includes>
 				</configuration>
 			</plugin>
+			<plugin>
+				<artifactId>maven-jar-plugin</artifactId>
+				<configuration>
+					<archive>
+						<manifestEntries>
+							<!-- モジュールとしての名前（DESIGN.md 3.15）。module-info を入れるまでの代わり -->
+							<Automatic-Module-Name>com.nissy_ki_chi.picosheet</Automatic-Module-Name>
+						</manifestEntries>
+					</archive>
+				</configuration>
+			</plugin>
 		</plugins>
 	</build>
 </project>

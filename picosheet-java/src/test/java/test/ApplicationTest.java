@@ -19,9 +19,9 @@
  */
 package test;
 
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.Sheet;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.Cell;
+import com.nissy_ki_chi.picosheet.Sheet;
 
 import junit.framework.TestCase;
 

@@ -19,10 +19,10 @@ package test;
 import java.math.MathContext;
 import java.math.RoundingMode;
 
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.ConcurrentBookWrapper;
-import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
-import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.ConcurrentBookWrapper;
+import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
+import com.nissy_ki_chi.picosheet.Value;
 
 import junit.framework.TestCase;
 

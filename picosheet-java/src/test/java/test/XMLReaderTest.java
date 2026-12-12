@@ -35,11 +35,11 @@ import junit.framework.TestCase;
 
 import org.w3c.dom.Document;
 
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.Value;
-import com.nissy_ki_chi.picosheet.util.XMLReader;
-import com.nissy_ki_chi.picosheet.util.XMLWriter;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.Cell;
+import com.nissy_ki_chi.picosheet.Value;
+import com.nissy_ki_chi.picosheet.io.XMLReader;
+import com.nissy_ki_chi.picosheet.io.XMLWriter;
 
 public class XMLReaderTest extends TestCase {
 

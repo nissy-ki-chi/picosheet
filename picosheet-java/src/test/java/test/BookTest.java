@@ -23,14 +23,14 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-import com.nissy_ki_chi.picosheet.core.Argument;
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.FunctionSpec;
-import com.nissy_ki_chi.picosheet.core.ParameterKind;
-import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
-import com.nissy_ki_chi.picosheet.core.Sheet;
-import com.nissy_ki_chi.picosheet.core.Value;
+import com.nissy_ki_chi.picosheet.Argument;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.Cell;
+import com.nissy_ki_chi.picosheet.FunctionSpec;
+import com.nissy_ki_chi.picosheet.ParameterKind;
+import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
+import com.nissy_ki_chi.picosheet.Sheet;
+import com.nissy_ki_chi.picosheet.Value;
 
 import junit.framework.TestCase;
 
@@ -70,7 +70,7 @@ public class BookTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#Book(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#Book(java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testBook() {
 
@@ -82,14 +82,14 @@ public class BookTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#getName()} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#getName()} のためのテスト・メソッド。
 	 */
 	public void testGetName() {
 		assertEquals(BOOK_NAME, this.book.getName());
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#setName(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#setName(java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testSetName() {
 		this.book.setName(NEW_SHEET_NAME);
@@ -97,7 +97,7 @@ public class BookTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#addSheet(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#addSheet(java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testAddSheet() {
 
@@ -135,7 +135,7 @@ public class BookTest extends TestCase {
 	}
 	
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#renameSheet(java.lang.String, java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#renameSheet(java.lang.String, java.lang.String)} のためのテスト・メソッド。
 	 * @throws Exception
 	 */
 	public void testRenameSheet() throws Exception {
@@ -144,7 +144,7 @@ public class BookTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#deleteSheet(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#deleteSheet(java.lang.String)} のためのテスト・メソッド。
 	 * @throws Exception
 	 */
 	public void testDeleteSheet() throws Exception {
@@ -165,7 +165,7 @@ public class BookTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#getSheet(java.lang.String)} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#getSheet(java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testSheet() {
 		Sheet sheet = null;
@@ -189,7 +189,7 @@ public class BookTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#recalcEnable()} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#recalcEnable()} のためのテスト・メソッド。
 	 */
 	public void testRecalcEnable() {
 		try {
@@ -201,7 +201,7 @@ public class BookTest extends TestCase {
 	}
 
 	/**
-	 * {@link com.nissy_ki_chi.picosheet.core.Book#recalcDisable()} のためのテスト・メソッド。
+	 * {@link com.nissy_ki_chi.picosheet.Book#recalcDisable()} のためのテスト・メソッド。
 	 */
 	public void testRecalcDisable() {
 		try {

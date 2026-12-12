@@ -21,15 +21,15 @@ package test;
 
 import java.math.BigDecimal;
 
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.Cell;
-import com.nissy_ki_chi.picosheet.core.Range;
-import com.nissy_ki_chi.picosheet.core.ReferenceNotFoundException;
-import com.nissy_ki_chi.picosheet.core.Sheet;
-import com.nissy_ki_chi.picosheet.core.Table;
-import com.nissy_ki_chi.picosheet.core.Cell.CellStatus;
-import com.nissy_ki_chi.picosheet.core.Value;
-import com.nissy_ki_chi.picosheet.core.Value.ErrorKind;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.Cell;
+import com.nissy_ki_chi.picosheet.Range;
+import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
+import com.nissy_ki_chi.picosheet.Sheet;
+import com.nissy_ki_chi.picosheet.Table;
+import com.nissy_ki_chi.picosheet.Cell.CellStatus;
+import com.nissy_ki_chi.picosheet.Value;
+import com.nissy_ki_chi.picosheet.Value.ErrorKind;
 
 import junit.framework.TestCase;
 

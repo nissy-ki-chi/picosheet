@@ -14,7 +14,7 @@ Picosheet は、Java のプログラムの中でスプレッドシートのよ�
 ## 使い方
 
 ```java
-import com.nissy_ki_chi.picosheet.core.*;
+import com.nissy_ki_chi.picosheet.*;
 
 Book book = new Book("quote");
 Sheet s = book.addSheet("main");
@@ -66,9 +66,9 @@ cd picosheet-java
 | パス | 内容 |
 |---|---|
 | `picosheet-java/` | Java 版の本体（Maven プロジェクト） |
-| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/core/` | ブック、シート、セル、式の解析と計算 |
-| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/function/` | 組み込み関数（1つの関数が1つのクラス） |
-| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/util/` | テキストファイルや XML との読み書き |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/` | 公開 API（ブック、シート、セル、値、関数） |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/io/` | テキストファイルや XML との読み書き |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/internal/` | 式の解析と計算、組み込み関数（公開 API ではない） |
 
 ## ライセンス
 

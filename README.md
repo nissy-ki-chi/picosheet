@@ -14,7 +14,7 @@ You put values and formulas into named cells, and when a cell changes, every for
 ## Usage
 
 ```java
-import com.nissy_ki_chi.picosheet.core.*;
+import com.nissy_ki_chi.picosheet.*;
 
 Book book = new Book("quote");
 Sheet s = book.addSheet("main");
@@ -66,9 +66,9 @@ After `install`, add the following to the `pom.xml` of another project to use Pi
 | Path | Contents |
 |---|---|
 | `picosheet-java/` | The Java implementation (a Maven project) |
-| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/core/` | Books, sheets, cells, and formula parsing and evaluation |
-| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/function/` | Built-in functions (one class per function) |
-| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/util/` | Reading and writing text files and XML |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/` | The public API: books, sheets, cells, values, and functions |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/io/` | Reading and writing text files and XML |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/internal/` | Formula parsing, evaluation, and built-in functions (not part of the public API) |
 
 ## License
 

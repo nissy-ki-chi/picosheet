@@ -6,12 +6,14 @@ JavaのコードからPicosheetを使う計算処理を書くときの資料で�
 
 不具合の詳しい内容と再現例は [TODO.md](TODO.md) にあります。本文の「(#1)」などは TODO.md の番号です。不具合が直ったら、この資料も合わせて直してください。
 
+使うパッケージは `com.nissy_ki_chi.picosheet`（ブック・シート・セル・値・関数）と `com.nissy_ki_chi.picosheet.io`（読み書き）だけです。`com.nissy_ki_chi.picosheet.internal` は公開 API ではないので、`public` なクラスがあっても使わないでください（DESIGN.md 3.15）。
+
 ---
 
 ## 1. 最小の例
 
 ```java
-import com.nissy_ki_chi.picosheet.core.*;
+import com.nissy_ki_chi.picosheet.*;
 
 Book book = new Book("quote");            // ブック名は英字か _ で始まる英数字と _
 Sheet s = book.addSheet("main");          // 最初に追加したシートが「デフォルトシート」になる
@@ -134,7 +136,7 @@ total.getValue().asNumber();              // BigDecimal 6000
 
 ```java
 import java.math.BigDecimal;
-import com.nissy_ki_chi.picosheet.core.*;
+import com.nissy_ki_chi.picosheet.*;
 
 book.getFunctions().register("DOUBLE",
         FunctionSpec.of(ParameterKind.VALUE),            // 引数は値1つ
@@ -314,7 +316,7 @@ s.addCell("eastTotal").setFormula("SUM(east@)");
 
 ---
 
-## 9. テキストファイルから読み込む（`util.TextLoader`）
+## 9. テキストファイルから読み込む（`io.TextLoader`）
 
 ```
 # 「#」で始まる行はコメント（ただし begincell～endcell の中には書けない）
@@ -334,14 +336,17 @@ endbook
 ```
 
 ```java
+import com.nissy_ki_chi.picosheet.io.TextLoader;
+
 Book book = new TextLoader().load(new BufferedReader(new FileReader(path)));
+Cell total = book.getCell("main!total");   // ブックからは「シート名!セル名」で取り出す
 ```
 
 - セルは1行に1つ、`名前=値` の形で書きます。`値` の先頭が `=` なら式になるので、**式の行は `名前==式` になります**。値が数値に見えれば数値、7章の形の日時なら日時、それ以外は文字列として入ります。
 - テーブルの中のセルは、テーブル名を付けずに `R1C1=...` と書きます（番号は1から）。
 - **`begincell`～`endcell` と `begintable`～`endtable` の中には、空行もコメントも書けません**。書くと `IllegalStateException: No match found` になります（#5）。
-- **シートを2つ以上書いても、セルはすべて最初のシートに入ります**（#8。シート自体は作られます）。複数のシートが必要な場合は、Javaのコードで組み立ててください。
-- ほかに、XML形式で保存・読み込みする `util.XMLWriter` / `util.XMLReader` もあります。
+- シートを2つ以上書くと、セルとテーブルはそれぞれのシートに入ります。式の中の、シート名を付けない参照は、同じシートのセルを指します。
+- ほかに、XML形式で保存・読み込みする `io.XMLWriter` / `io.XMLReader` もあります。
 
 ---
 

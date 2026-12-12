@@ -1,0 +1,634 @@
+/*
+ * Picosheet: Spreadsheet engine for Java Applications
+ * Copyright (C) 2011-2026 yusuke nishikawa
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.nissy_ki_chi.picosheet;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+import com.nissy_ki_chi.picosheet.internal.DateTimes;
+import com.nissy_ki_chi.picosheet.internal.Expr;
+import com.nissy_ki_chi.picosheet.internal.Formula;
+import com.nissy_ki_chi.picosheet.internal.FormulaParser;
+import com.nissy_ki_chi.picosheet.internal.NamePatterns;
+
+
+/**
+ * 値の保持、他のセルの参照や計算を行う"セル"です。<br>
+ *
+ * セルにはいくつかの種類および状態があります。
+ * セルの種類には空、数値、文字列、日時、式があります。種類の情報は<code>getCellType()</code>で得ることができます。<br>
+ * セルの状態には計算必要、計算中、計算済みがあります。状態の情報は<code>getStatus()</code>で得ることができます。
+ * エラーかどうかは、状態ではなく値(<code>Value.Error</code>)で分かります(DESIGN.md 3.14)。<br>
+ *
+ * セルの値は保持しているデータの種類や式の計算結果によって変化しますが、<code>getValue()</code>で得ることができるのはValue型オブジェクトです。
+ * Value型オブジェクトはセルの値を表す不変のデータ型です。<br>
+ *
+ * セルは必ずいずれかのシートに属します。アプリケーションがセルオブジェクトを単体で作成することはできず、Sheetクラスの
+ * <code>addCell()</code>メソッドによって作成します。
+ *
+ * @author yusuke nishikawa
+ *
+ */
+public abstract class Cell implements Comparable<Cell> {
+
+	/**
+	 * 空の値。空のセルはすべてこのインスタンスを指す(DESIGN.md 2.4)
+	 */
+	protected static final Value EMPTY_VALUE = new Value.Empty();
+
+	protected static final String EMPTY_LABEL = "";
+
+	// セルの状態を表す
+	public enum CellStatus {
+		/**
+		 * 再計算が必要であることを示すセルステータスです
+		 */
+		REQUIRE_CALCULATION,
+		/**
+		 * 計算中であることを示すセルステータスです。あるセルの計算処理中に参照したセルがこのステータスであった場合、一連の参照は循環参照しています。
+		 */
+		UNDER_CALCULATION,
+		/**
+		 * 計算済みであることを示すセルステータスです。
+		 */
+		CALCULATED
+	}
+
+	// セルのタイプを表す
+	public enum CellType {
+		/**
+		 * セルが空であることを示します。セルの作成直後はこのタイプになっています。
+		 */
+		EMPTY,
+		/**
+		 * セルが計算式を持っていることを示します。
+		 */
+		FORMULA,
+		/**
+		 * セルが数値を持っていることを示します。
+		 */
+		NUMBER,
+		/**
+		 * セルが文字列を持っていることを示します。
+		 */
+		STRING,
+		/**
+		 * セルが論理値を持っていることを示します。
+		 */
+		BOOLEAN,
+		/**
+		 * セルが日付値を持っていることを示します。
+		 */
+		DATE
+	}
+
+	/**
+	 * 式。式を持たないセルでは null
+	 */
+	protected Formula _formula;
+
+	/**
+	 * このセルのタイプ
+	 */
+	protected CellType _cellType = CellType.EMPTY;
+	/**
+	 * このセルの状態
+	 */
+	protected CellStatus _status = CellStatus.CALCULATED;
+
+	/**
+	 * このセルの値
+	 */
+	protected Value _value;
+
+	/**
+	 * セル名のパターン文字列
+	 */
+
+	protected static final String CELL_NAME_PATTERN = NamePatterns.CELL_NAME;
+
+	/**
+	 * セル名の正規表現パターン
+	 */
+	protected static Pattern _cellNamePattern = Pattern.compile(CELL_NAME_PATTERN);
+
+	/**
+	 * 完全修飾セル名のパターン文字列
+	 */
+	protected static final String FULLY_QUALIFIED_CELL_NAME_PATTERN = Sheet.SHEET_NAME_PATTERN + "!" + "[a-zA-Z_][a-zA-Z0-9_]*";
+
+	/**
+	 * 完全修飾セル名の正規表現パターン
+	 */
+	protected static Pattern _fullyQualifiedCellNamePattern = Pattern.compile(FULLY_QUALIFIED_CELL_NAME_PATTERN);
+
+	/**
+	 * 式を返します。返される文字列にはこの文字列が式であることを明示する"="が先頭に付けられます。<br>
+	 * このセルが CellType.FORMULA でない場合、nullを返します。
+	 *
+	 * @return 式の文字列。セルが CellType.FORMULA でない場合、null
+	 */
+	public String getFormula() {
+
+		if (_cellType == CellType.FORMULA) {
+			return "=" + _formula.source();
+		} else {
+			return null;
+		}
+	}
+
+	/**
+	 * 式を返します
+	 *
+	 * @return 式。式を持たないセルでは null
+	 */
+	Formula formula() {
+		return _formula;
+	}
+
+	/**
+	 * このセルの名前を返します
+	 *
+	 * @return セルの名前
+	 */
+	public abstract String getName();
+
+	/**
+	 * このセルのラベルを返します
+	 * @return セルのラベル
+	 */
+	public abstract String getLabel();
+	/**
+	 * このセルの完全修飾名を返します
+	 * @return セルの完全修飾名
+	 */
+	public abstract String getFullyQualifiedName();
+
+	/**
+	 * このセルを持っているシートへの参照を返します
+	 *
+	 * @return このセルを持っているシートへの参照
+	 */
+	public abstract Sheet getSheet();
+
+	/**
+	 * このセルのステータスを返します
+	 *
+	 * @return このセルのステータス
+	 */
+	public CellStatus getStatus() {
+		return _status;
+	}
+
+	/**
+	 * このセルの値を文字列として返します
+	 *
+	 * @return セルの値の文字列表現
+	 */
+	public String getValueString() {
+		return switch (_value) {
+			case Value.Empty empty -> "";
+			case Value.Bool(Boolean bool) -> bool.toString();
+			case Value.DateTime(LocalDateTime dateTime) -> DateTimes.format(dateTime);
+			// エラーの種類の名前を # と ! で囲む(DESIGN.md 3.11)
+			case Value.Error error -> "#" + error.kind().name() + "!";
+			case Value.Numeric(BigDecimal number) -> number.toString();
+			case Value.Text(String text) -> text;
+		};
+	}
+
+	/**
+	 * このセルのタイプを返します
+	 *
+	 * @return このセルの、現在のタイプ
+	 */
+	public CellType getCellType() {
+		return this._cellType;
+	}
+
+	/**
+	 * セルの値を返します
+	 *
+	 * @return セルの値
+	 */
+	public Value getValue() {
+		return _value;
+	}
+
+	/**
+	 * セル名をセットします
+	 *
+	 * @param cellName 新しいセル名
+	 * @throws IllegalArgumentException セル名として正しくない名前が渡された場合
+	 */
+	abstract void setName(String cellName);
+
+	/**
+	 * セル名をセットします
+	 *
+	 * @param cellName 新しいセル名
+	 * @param createForTableCell テーブル用のセルを作成する場合true、そうでない場合falseを指定
+	 * @throws IllegalArgumentException セル名として正しくない名前が渡された場合
+	 */
+	abstract void setName(String cellName, boolean createForTableCell) throws IllegalArgumentException;
+
+	/**
+	 * ラベルをセットします
+	 * @param newLabel 新しいラベル
+	 * @return このセルオブジェクトへの参照
+	 */
+	public abstract Cell setLabel(String newLabel);
+
+	/**
+	 * セルのステータスをセットします
+	 *
+	 * @param status
+	 *            セルのステータス
+	 */
+	void setStatus(CellStatus status) {
+		this._status = status;
+	}
+
+	/**
+	 * セルの値をセットします
+	 *
+	 * @param value
+	 *            セルの値
+	 */
+	void setValue(Value value) {
+		this._value = value;
+	}
+
+	/**
+	 * セルの値をセットします。<br>
+	 * 値として渡された文字列をチェックし、適切な型の値として保存します。
+	 * @param value 値の文字列表現
+	 * @return このセル
+	 */
+	public Cell setValue(String value) {
+
+		if (value == null || value.equals("")) {
+			setValue(EMPTY_VALUE);
+		} else if (isNumString(value)) {
+			setNumberValue(value);
+		} else if (isFormulaString(value)){
+			setFormula(value);
+		} else {
+			// ISO 8601 の決まった形だけを日時として読む(DESIGN.md 3.12)
+			Optional<LocalDateTime> dateTime = DateTimes.parse(value);
+			if (dateTime.isPresent()) {
+				setDateTimeValue(dateTime.get());
+			} else {
+				setStringValue(value);
+			}
+		}
+		// TODO:数値と式以外にも判断できないといけない
+
+		return this;
+	}
+
+	/**
+	 * このセルが式を持っており、式の中に存在しないセルへの参照がある場合、対応するセルを作成します。
+	 * セル参照に対応するセルがすでに存在する場合は何も行いません。<br>
+	 * セル参照が他のシートへの参照だった場合、そのシートに対しセルを作成します。ただしシートが存在しない場合は
+	 * ReferenceNotFoundExceptionが発生します。<br>
+	 * このセルに式以外の値がセットされていた場合、何も行いません。
+	 * @return cell このセル
+	 */
+	public Cell createUndefinedReferenceCells() {
+
+		// cellのタイプが式でない場合、何もしない
+		if (getCellType() != CellType.FORMULA) {
+			return this;
+		}
+
+		Resolver resolver = getSheet().getBook().getResolver();
+		for (Expr reference: _formula.references()) {
+			// セル参照の場合
+			if (reference instanceof Expr.Reference cellReference) {
+				String refName = cellReference.reference();
+				if (resolver.isFullyQualifiedName(refName)) {
+					// セル参照が完全修飾セル名の場合、該当シートにセルを追加
+					Sheet otherSheet = getSheet().getBook().getSheet(resolver.getSheetNameFromFullyQualifiedName(refName));
+					otherSheet.addCell(refName);
+				} else {
+					// そうでない場合、このシートにセルを追加
+					getSheet().addCell(refName);
+				}
+			}
+		}
+
+		// セルの状態を「計算必要」とし、セルの計算を行う
+		this._status = CellStatus.REQUIRE_CALCULATION;
+		getCalculator().calc(this);
+		return this;
+	}
+
+
+
+
+	/**
+	 * 文字列が数値を表す文字列かどうかを返します
+	 * @param numString チェックする文字列
+	 * @return 文字列が数値を表す場合true、そうでない場合false
+	 */
+	private boolean isNumString(String numString) {
+		try {
+			new BigDecimal(numString);
+		} catch (NumberFormatException nfe) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * 文字列が式かどうかを返します
+	 * @param formulaString チェックする文字列
+	 * @return 文字列が式の場合true、そうでない場合false
+	 */
+	private boolean isFormulaString(String formulaString) {
+		if (formulaString != null && formulaString.length() > 0 && formulaString.substring(0, 1).equals("=")) {
+			return true;
+		} else {
+			return false;
+		}
+	}
+
+	/**
+	 * セルに数値をセットします
+	 *
+	 * @param numString
+	 *            数値の文字列表現
+	 * @return このセルオブジェクトへの参照
+	 */
+	public Cell setNumberValue(String numString) {
+		// セルのタイプを数値にセット
+		this._cellType = CellType.NUMBER;
+		// このセルが行っていたセル参照をすべて削除
+		removeReferenceFromResolver();
+
+		// 値をセット
+		this._value = new Value.Numeric(new BigDecimal(numString, getSheet().getMathContext()));
+		// このセルを参照しているセルについて再計算が必要
+		getCalculator().calc(this);
+
+		// 計算式関連のメンバをクリア
+		this.clearForumlaMembers();
+
+		return this;
+
+	}
+
+	/**
+	 * セルに文字列をセットします
+	 *
+	 * @param string
+	 *            セルの値
+	 * @return このセルオブジェクトへの参照
+	 */
+	public Cell setStringValue(String string) {
+		// セルのタイプを文字列にセット
+		this._cellType = CellType.STRING;
+		// このセルが行っていたセル参照をすべて削除
+		removeReferenceFromResolver();
+
+		// 値をセット
+		this._value = new Value.Text(string);
+
+		// このセルを参照しているセルについて再計算が必要
+		getCalculator().calc(this);
+
+		// 計算式関連のメンバをクリア
+		this.clearForumlaMembers();
+
+		return this;
+
+	}
+
+	/**
+	 * セルに論理値をセットします
+	 * @param bool セルの値
+	 * @return このセルオブジェクトへの参照
+	 */
+	public Cell setBooleanValue(boolean bool) {
+		// セルのタイプを論理型にセット
+		this._cellType = CellType.BOOLEAN;
+		// このセルが行っていたセル参照をすべて削除
+		removeReferenceFromResolver();
+
+		// 値をセット
+		this._value = new Value.Bool(bool);
+
+		// このセルを参照しているセルについて再計算が必要
+		getCalculator().calc(this);
+
+		// 計算式関連のメンバをクリア
+		this.clearForumlaMembers();
+
+		return this;
+	}
+
+	/**
+	 * セルに日付をセットします。0時の日時として持ちます(DESIGN.md 3.12)。
+	 * @param date セルの値
+	 * @return このセルオブジェクトへの参照
+	 * @throws IllegalArgumentException 0000年から9999年の範囲の外の場合
+	 */
+	public Cell setDateValue(LocalDate date) {
+		return setDateTimeValue(date.atStartOfDay());
+	}
+
+	/**
+	 * セルに日時をセットします。ミリ秒より細かい部分は切り捨てます(DESIGN.md 3.12)。
+	 * @param dateTime セルの値
+	 * @return このセルオブジェクトへの参照
+	 * @throws IllegalArgumentException 0000年から9999年の範囲の外の場合
+	 */
+	public Cell setDateTimeValue(LocalDateTime dateTime) {
+		// 範囲の外なら、セルを変える前に例外にする
+		Value value = new Value.DateTime(dateTime.truncatedTo(ChronoUnit.MILLIS));
+		// セルのタイプを日付型にセット
+		this._cellType = CellType.DATE;
+		// このセルが行っていたセル参照をすべて削除
+		removeReferenceFromResolver();
+
+		// 値をセット
+		this._value = value;
+
+		// このセルを参照しているセルについて再計算が必要
+		getCalculator().calc(this);
+
+		// 計算式関連のメンバをクリア
+		this.clearForumlaMembers();
+
+		return this;
+	}
+
+	/**
+	 * セルに式をセットします。 式が入力されると、このセルは再計算が必要な状態となります。
+	 *
+	 * @param formula
+	 *            式
+	 * @return このセルオブジェクトへの参照
+	 */
+	public Cell setFormula(String formula) {
+		// セルのタイプを式にセット
+		this._cellType = CellType.FORMULA;
+
+		// このセルが行っていたセル参照をすべて削除
+		removeReferenceFromResolver();
+
+		// 式の先頭に"="が付いている場合、これを取り除く
+		if (formula != null && formula.length() > 0 && formula.substring(0, 1).equals("=")) {
+			formula = formula.substring(1);
+		}
+
+		// 式を解析して格納する
+		this._formula = FormulaParser.makeFormula(formula);
+		if (this._formula instanceof Formula.Invalid invalid) {
+			// 解析できなかった場合、解析で分かった位置と理由を持つエラーにする(DESIGN.md 3.14)
+			this._status = CellStatus.CALCULATED;
+			this._value = new Value.Error(Value.ErrorKind.INVALID_FORMULA, getFullyQualifiedName(), invalid.message(),
+					invalid.position());
+			getCalculator().recalcReferencingCells(this);
+			return this;
+		}
+
+		// 式の中に参照が含まれる場合、参照していることを登録する
+		Resolver resolver = getSheet().getBook().getResolver();
+		for (Expr reference : this._formula.references()) {
+			switch (reference) {
+			case Expr.Reference cellReference -> resolver.registReferences(this, cellReference.reference());
+			case Expr.GroupReference groupReference -> resolver.registGroupReferences(this, groupReference.groupReference());
+			case Expr.TableReference tableReference -> resolver.registTableReferences(this, tableReference.tableReference());
+			default -> throw new AssertionError("Not a reference: " + reference);
+			}
+		}
+
+		// セルの状態を「計算必要」とし、セルの計算を行う
+		this._status = CellStatus.REQUIRE_CALCULATION;
+		getCalculator().calc(this);
+		return this;
+	}
+
+	/**
+	 * このセルの値を空にします
+	 * @return このセルオブジェクトへの参照
+	 */
+	public Cell setEmptyValue() {
+		// セルのタイプを空にセット
+		this._cellType = CellType.EMPTY;
+		setValue(EMPTY_VALUE);
+		return this;
+	}
+
+	/**
+	 * このセルにすでに式が格納されていて、その中に参照(グループ参照も含む)が含まれている場合はリゾルバからセル参照を削除します。<br>
+	 */
+	private void removeReferenceFromResolver() {
+		//
+		Resolver resolver = this.getSheet().getBook().getResolver();
+		if (this._formula != null) {
+			for (Expr reference : this._formula.references()) {
+				if (reference instanceof Expr.Reference cellReference) {
+					resolver.removeReferences(this, cellReference.reference());
+				}
+				// TODO:resolver.removeGroupReferences
+			}
+		}
+	}
+
+	/**
+	 * 渡された文字列がセル名として正しいかチェックします。
+	 * @param cellName チェックするセル名
+	 * @return セル名として正しい場合true、そうでない場合false
+	 */
+	public static boolean isValidCellName(String cellName) {
+		return _cellNamePattern.matcher(cellName).matches();
+	}
+
+	/**
+	 * 渡された文字列が完全修飾セル名として正しいかチェックします。
+	 * @param cellName チェックするセル名
+	 * @return セル名として正しい場合true、そうでない場合false
+	 */
+	public static boolean isValidFullyQualifiedCellName(String fullyQualifiedCellName) {
+		return _fullyQualifiedCellNamePattern.matcher(fullyQualifiedCellName).matches();
+	}
+	
+	/**
+	 * 計算機オブジェクトを返します
+	 * @return 計算機オブジェクト
+	 */
+	private Calculator getCalculator() {
+		return getSheet().getBook().getCalculator();
+	}
+
+	/**
+	 * このセルの、式関連のメンバを初期化します。
+	 */
+	private void clearForumlaMembers() {
+		this._formula = null;
+	}
+
+	/* (非 Javadoc)
+	 * @see java.lang.Object#toString()
+	 */
+	@Override
+	public String toString() {
+		return getName() + "=" + _value.toString();
+	}
+
+	/* (非 Javadoc)
+	 * @see java.lang.Comparable#compareTo(java.lang.Object)
+	 */
+	public int compareTo(Cell o) {
+		return (this.getFullyQualifiedName().compareTo(o.getFullyQualifiedName()));
+	}
+
+	/* (非 Javadoc)
+	 * @see java.lang.Object#equals(java.lang.Object)
+	 */
+	@Override
+	public boolean equals(Object obj) {
+		if (obj instanceof Cell) {
+			Cell c = (Cell)obj;
+			if (this.getCellType() == c.getCellType()) {
+				if (this.getCellType() == CellType.FORMULA) {
+					return this._formula.source().equals(c._formula.source());
+				} else {
+					if (this.getValueString().equals(c.getValueString())) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	/* (非 Javadoc)
+	 * @see java.lang.Object#hashCode()
+	 */
+	@Override
+	public int hashCode() {
+		return this.getFullyQualifiedName().hashCode();
+	}
+}

@@ -661,10 +661,11 @@ while (!stack.isEmpty()) {
 ### 3.15 公開するパッケージと内部のパッケージを分ける（2026-12-13、#30）
 パッケージを、公開する `com.nissy_ki_chi.picosheet` と、内部の `com.nissy_ki_chi.picosheet.internal` の2つに分けます。`module-info` はこの段階では作らず、jar のマニフェストに `Automatic-Module-Name: com.nissy_ki_chi.picosheet` を書きます。
 
-**分け方（今の案）**
+**分け方**（2026-12-13、作り始めてから直した）
 - 公開：`Book`、`Sheet`、`Cell`、`Table`、`Group`、`Range`、`Value`、関数の API（`SheetFunction`、`FunctionSpec`、`ParameterKind`、`Argument`、`FunctionContext`、`FunctionRegistry`）、例外。
-- 内部：`Resolver`、`Calculator`、`Evaluator`、`FormulaParser`、`Expr`、`Token`、`Row`、`RowsChunk` など、計算と式の部品。
-- `Book.getResolver()` はなくし、代わりに `Book.getCell(String)` を置く。`core` の外で `Resolver` を使っていたのは `getCell` と `setCurrentSheet` だけ（`TextLoader` とテスト）で、`setCurrentSheet` に当たるものは公開しない。
+- 公開のパッケージの中で、パッケージプライベートにする：`Resolver`、`Calculator`、`Row`、`RowsChunk`。セルやシートと深くつながり、パッケージの中だけのメソッド（`Cell.setStatus`、`TableCell` のコンストラクターなど）を互いに呼び合っているため。
+- 内部（`internal`）：式の解析と計算の部品（`Formula`、`FormulaParser`、`FormulaException`、`Expr`、`Token`、`Evaluator`、`BuiltinFunctions`、`LazyFunction`、`DateTimes`、`ValueArea`、`ValueBag`）。セルの側との境目は `Evaluator.ReferenceLookup` などで狭い。
+- `Book.getResolver()` はパッケージの中だけにし、公開の代わりに `Book.getCell(String)` を置く。`core` の外で `Resolver` を使っていたのは `getCell` と `getCurrentSheet`・`setCurrentSheet` だけ（`TextLoader` とテスト）で、「今のシート」に当たるものは公開しない。
 - `Formula` は今回は公開せず、内部に置く（4.5）。
   - **理由**：式の誤りの位置は、セルのエラー値（3.14）から取れる。式を事前に確かめる API は、#39（JSON の入出力）や #40（値の由来）を作るときに、要るものに合わせて決める。後から公開することはできるが、公開したものを引っ込めるのは難しい。
   - 公開するときも `Expr` は内部のままにし、入口は `Formula.parse(formulaString)` のように `Formula` の側に置く（3.6）。
@@ -676,12 +677,20 @@ while (!stack.isEmpty()) {
 
 **理由**
 - 内部であることを示すのに一番効くのは、パッケージの名前（`internal`）。`module-info` の `exports` は、利用者が jar をモジュールパスに置いたときだけ効き、クラスパスに置くと無視されて `public` なクラスはすべて見える。どちらに置かれても内部と分かるようにするには、パッケージを分ける必要がある。
-- 1つのパッケージのまま `public` を外すだけでは足りない。公開するクラス（`Cell` など）が内部のクラス（`Calculator` など）を呼ぶので、内部のクラスも別のパッケージから呼べる形にする必要がある。
+- 最初の案では `Resolver`・`Calculator`・`Row`・`RowsChunk` も `internal` に置くつもりだった。しかし移すと、この4つが呼んでいる公開のクラスのパッケージの中だけのメソッド（`Cell.setStatus`、`Cell.setValue(Value)`、`TableCell` のコンストラクター、`FunctionRegistry.find` など）を `public` にする必要があり、内部の部品が公開のクラスに出てしまう。パッケージプライベートはクラスパスでも効くので、`internal` の `public` なクラスより確かに隠せる。
 - `module-info` を後にするのは、パッケージの付け替え（ほぼ全ファイルが変わる）と、モジュールの設定（Maven のテストの設定などでつまずきやすい）を混ぜないため。`Automatic-Module-Name` を書いておけば、モジュールとしての名前は今から決まる。
 
 **注意**
 - 内部のパッケージのクラスは、別のパッケージから呼ぶために `public` になる。`module-info` を入れるまでは、利用者からも見える。
-- `module-info` は、分けたあとの形が落ち着いてから別の段階で入れる。`exports` するのは公開のパッケージだけ。
+- `module-info` は、分けたあとの形が落ち着いてから別の段階で入れる（#43）。`exports` するのは公開のパッケージ（`com.nissy_ki_chi.picosheet` と `...io`）だけ。
+
+**作ったときに決めたこと**（2026-12-13）
+- 関数の一覧の中身は、`internal` の `FunctionTable` に置く。`FunctionRegistry` はこれを包み、`Calculator` はパッケージの中だけのメソッド `FunctionRegistry.table()` で取り出して `Evaluator` に渡す。遅延評価の関数（`LazyFunction`）と関数を探す処理は、`FunctionTable` と `BuiltinFunctions`・`Evaluator` の間（`internal` の中）だけで使う。
+- 名前の正規表現（シート・セル・グループ・テーブル）は、`internal` の `NamePatterns` に置く。`FormulaParser` と、名前を確かめる `Sheet`・`Cell`・`Group`・`Table` が同じものを使う。
+- `Evaluator` が引数を確かめるのに使う `FunctionSpec.acceptsCount`・`kindAt` と `ParameterKind.acceptsSingle`・`acceptsBag` は `public` にした。どれも値を変えない問い合わせで、関数を作る人にも意味がある。
+- `Book.getCell(String)` は完全な名前（`シート名!セル名`、`s1!t#R1C2`）だけを受け付け、シート名がなければ `IllegalArgumentException` にする。「今のシート」を公開しないため。
+- `TextLoader` は、読み込んでいるシートを自分で持ち、セルとテーブルをそのシートに作る。これで、2つ目以降のシートのセルも最初のシートに入っていた不具合（#8）が直った。
+- `Calculator` と `Cell` のパッケージの中だけのメソッドを確かめるテスト（`CalculatorTest`、`ErrorValueTest`）は、テストの `com.nissy_ki_chi.picosheet` パッケージに置く。式の部品のテストは `com.nissy_ki_chi.picosheet.internal` に置く。
 
 ---
 

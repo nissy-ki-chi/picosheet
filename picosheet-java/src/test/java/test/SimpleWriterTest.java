@@ -31,12 +31,12 @@ import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import com.nissy_ki_chi.picosheet.core.Book;
-import com.nissy_ki_chi.picosheet.core.ConcurrentBookWrapper;
-import com.nissy_ki_chi.picosheet.core.Group;
-import com.nissy_ki_chi.picosheet.core.Sheet;
-import com.nissy_ki_chi.picosheet.util.SimpleReader;
-import com.nissy_ki_chi.picosheet.util.SimpleWriter;
+import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.ConcurrentBookWrapper;
+import com.nissy_ki_chi.picosheet.Group;
+import com.nissy_ki_chi.picosheet.Sheet;
+import com.nissy_ki_chi.picosheet.io.SimpleReader;
+import com.nissy_ki_chi.picosheet.io.SimpleWriter;
 
 import junit.framework.TestCase;
 
