@@ -18,17 +18,20 @@ import com.nissy_ki_chi.picosheet.*;
 Book book = new Book("quote");            // ブック名は英字か _ で始まる英数字と _
 Sheet s = book.addSheet("main");          // 最初に追加したシートが「デフォルトシート」になる
 
-s.addCell("price").setNumberValue("1200"); // 数値は文字列で渡す（中身は BigDecimal）
-s.addCell("qty").setNumberValue("3");
+s.addCell("price").setNumberValue(1200);   // 中身は BigDecimal。BigDecimal・long・double を渡せる
+s.addCell("qty").setNumberValue(3);
 Cell total = s.addCell("total").setFormula("price * qty");   // 先頭の "=" はあってもなくてもよい
 
 total.getValue().asNumber();              // BigDecimal 3600
-s.getCell("qty").setNumberValue("5");     // 参照しているセルは自動で再計算される
+s.getCell("qty").setNumberValue(5);       // 参照しているセルは自動で再計算される
 total.getValue().asNumber();              // BigDecimal 6000
 ```
 
 - Mavenで使う場合の座標は `com.nissy-ki-chi:picosheet:0.2.0-SNAPSHOT` です（まだ公開していないので、`mvnw.cmd install` でローカルに入れて使います）。Java 21 以降で動きます。
 - `addCell` は、同じ名前のセルがすでにあればそのセルを返します（新しく作り直しません）。
+- 値は、型ごとのメソッドで入れます：`setNumberValue`（`BigDecimal`・`long`・`double`）、`setTextValue`、`setBooleanValue`、`setDateValue`、`setDateTimeValue`、`setFormula`、`setEmptyValue`。
+  - `double` は `BigDecimal.valueOf` で変換します（`0.1` は `0.1` になる）。`NaN` と無限大は `IllegalArgumentException` です。
+  - `setValue(String)` は文字列から型を推測します。空なら空、数値として読めれば数値、`=` で始まれば式、`TRUE`・`FALSE`（大文字と小文字は区別しない）なら論理値、7章の形なら日時、それ以外は文字列です。型が分かっているときは、型ごとのメソッドを使ってください。
 - セルを定義する順番は自由です。まだ存在しないセルを参照すると、その式はいったん `INVALID_REFERENCE` のエラーになりますが、参照先のセルを作って値を入れた時点で再計算されます。
 
 ---
@@ -342,7 +345,7 @@ Book book = new TextLoader().load(new BufferedReader(new FileReader(path)));
 Cell total = book.getCell("main!total");   // ブックからは「シート名!セル名」で取り出す
 ```
 
-- セルは1行に1つ、`名前=値` の形で書きます。`値` の先頭が `=` なら式になるので、**式の行は `名前==式` になります**。値が数値に見えれば数値、7章の形の日時なら日時、それ以外は文字列として入ります。
+- セルは1行に1つ、`名前=値` の形で書きます。`値` の先頭が `=` なら式になるので、**式の行は `名前==式` になります**。値は `setValue(String)` と同じ決まりで読みます（数値・`TRUE`/`FALSE`・7章の形の日時、それ以外は文字列）。
 - テーブルの中のセルは、テーブル名を付けずに `R1C1=...` と書きます（番号は1から）。
 - **`begincell`～`endcell` と `begintable`～`endtable` の中には、空行もコメントも書けません**。書くと `IllegalStateException: No match found` になります（#5）。
 - シートを2つ以上書くと、セルとテーブルはそれぞれのシートに入ります。式の中の、シート名を付けない参照は、同じシートのセルを指します。

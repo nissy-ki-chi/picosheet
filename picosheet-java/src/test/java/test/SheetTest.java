@@ -255,7 +255,7 @@ public class SheetTest extends TestCase {
 	}
 
 	public void testRenameCell2() {
-		Cell c1 = sheet.addCell("c1").setNumberValue("1");
+		Cell c1 = sheet.addCell("c1").setNumberValue(1);
 		Cell c2 = sheet.addCell("c2").setFormula("c1 + 100");
 		Cell c3 = sheet.addCell("c3").setFormula("c10+1000");
 
@@ -343,14 +343,14 @@ public class SheetTest extends TestCase {
 		assertEquals(true, s1.equals(s2));
 		assertEquals(true, s2.equals(s1));
 
-		s1.addCell("cell1").setNumberValue("123");
-		s2.addCell("cell1").setNumberValue("123");
+		s1.addCell("cell1").setNumberValue(123);
+		s2.addCell("cell1").setNumberValue(123);
 		assertEquals(true, s1.equals(s1));
 		assertEquals(true, s1.equals(s2));
 		assertEquals(true, s2.equals(s1));
 
-		s1.addCell("cellabc").setNumberValue("234");
-		s2.addCell("cellxyz").setNumberValue("987");
+		s1.addCell("cellabc").setNumberValue(234);
+		s2.addCell("cellxyz").setNumberValue(987);
 		assertEquals(true, s1.equals(s1));
 		assertEquals(false, s1.equals(s2));
 		assertEquals(false, s2.equals(s1));
@@ -368,14 +368,14 @@ public class SheetTest extends TestCase {
 	public void testEquals3() {
 		String sheetName = "sameSheetName";
 		Sheet s1 = book.addSheet(sheetName);
-		s1.addCell("cell1").setNumberValue("123");
+		s1.addCell("cell1").setNumberValue(123);
 		book.deleteSheet(sheetName);
 		Sheet s2 = book.addSheet(sheetName);
 		
 		assertNotSame(s1, s2);
 		assertFalse(s1.equals(s2));
 
-		s2.addCell("cell1").setNumberValue("123");
+		s2.addCell("cell1").setNumberValue(123);
 
 		assertNotSame(s1, s2);
 		assertTrue(s1.equals(s2));

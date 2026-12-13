@@ -56,7 +56,7 @@ public class CalculatorTest extends TestCase {
 	 * 行番号の列(一つ上のセル+1)を作り、先頭を変えます。
 	 */
 	private Cell makeChain(int length) {
-		_sheet.addCell("a1").setNumberValue("1");
+		_sheet.addCell("a1").setNumberValue(1);
 		for (int i = 2; i <= length; i++) {
 			_sheet.addCell("a" + i).setFormula("a" + (i - 1) + "+1");
 		}
@@ -66,7 +66,7 @@ public class CalculatorTest extends TestCase {
 	public void testChainHasNoRetry() {
 		Cell last = makeChain(1000);
 		long before = retryCount();
-		_sheet.getCell("a1").setNumberValue("10");
+		_sheet.getCell("a1").setNumberValue(10);
 		assertNumber(1009, last);
 		assertEquals(0, retryCount() - before);
 	}
@@ -74,7 +74,7 @@ public class CalculatorTest extends TestCase {
 	public void testLongChainDoesNotOverflow() {
 		// セルの間で再帰を使わないので、長い鎖でも StackOverflowError にならない(#32)
 		Cell last = makeChain(100_000);
-		_sheet.getCell("a1").setNumberValue("2");
+		_sheet.getCell("a1").setNumberValue(2);
 		assertNumber(100_001, last);
 	}
 
@@ -94,13 +94,13 @@ public class CalculatorTest extends TestCase {
 	}
 
 	public void testDiamondHasNoRetry() {
-		Cell a = _sheet.addCell("a").setNumberValue("1");
+		Cell a = _sheet.addCell("a").setNumberValue(1);
 		Cell b = _sheet.addCell("b").setFormula("a*2");
 		Cell c = _sheet.addCell("c").setFormula("a+b");
 		_sheet.addGroup("bc@").addCell(b).addCell(c);
 		Cell d = _sheet.addCell("d").setFormula("SUM(bc@)+a");
 		long before = retryCount();
-		a.setNumberValue("5");
+		a.setNumberValue(5);
 		assertNumber(10, b);
 		assertNumber(15, c);
 		assertNumber(30, d);
@@ -109,7 +109,7 @@ public class CalculatorTest extends TestCase {
 
 	public void testCycleOnlyInReferenceTableIsNotCircular() {
 		// 参照の表では循環しているが、A1 は A2 を読まないので循環にならない(Excel と同じ)
-		Cell a2 = _sheet.addCell("A2").setNumberValue("0");
+		Cell a2 = _sheet.addCell("A2").setNumberValue(0);
 		Cell a1 = _sheet.addCell("A1").setFormula("IF(TRUE, 1, A2)");
 		a2.setFormula("A1+1");
 		assertNumber(1, a1);
@@ -123,7 +123,7 @@ public class CalculatorTest extends TestCase {
 	}
 
 	public void testCircularCellsAreErrors() {
-		Cell a = _sheet.addCell("a").setNumberValue("0");
+		Cell a = _sheet.addCell("a").setNumberValue(0);
 		Cell b = _sheet.addCell("b").setFormula("a+1");
 		Cell outside = _sheet.addCell("outside").setFormula("b*10");
 		a.setFormula("b+1");
@@ -133,7 +133,7 @@ public class CalculatorTest extends TestCase {
 		assertCircular(outside);
 
 		// 循環を切ると、計算し直される
-		a.setNumberValue("3");
+		a.setNumberValue(3);
 		assertNumber(4, b);
 		assertNumber(40, outside);
 	}
@@ -144,7 +144,7 @@ public class CalculatorTest extends TestCase {
 	}
 
 	public void testCircularErrorOnlyWhenRead() {
-		Cell c3 = _sheet.addCell("C3").setNumberValue("7");
+		Cell c3 = _sheet.addCell("C3").setNumberValue(7);
 		Cell d3 = _sheet.addCell("D3").setFormula("D3+1");
 		assertCircular(d3);
 		Cell b1 = _sheet.addCell("B1").setFormula("IF(TRUE, C3, D3)");

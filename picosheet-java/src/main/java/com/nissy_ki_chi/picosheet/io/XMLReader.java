@@ -18,6 +18,7 @@ package com.nissy_ki_chi.picosheet.io;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 
@@ -352,9 +353,9 @@ public class XMLReader {
 
 		if (type != null) {
 			if ("STR".equalsIgnoreCase(type)) {
-				cell.setStringValue(content);
+				cell.setTextValue(content);
 			} else if ("NUM".equalsIgnoreCase(type)) {
-				cell.setNumberValue(content);
+				cell.setNumberValue(new BigDecimal(content));
 			} else if ("bool".equalsIgnoreCase(type)) {
 				cell.setBooleanValue(Boolean.parseBoolean(content));
 			} else if ("FORMULA".equalsIgnoreCase(type)) {

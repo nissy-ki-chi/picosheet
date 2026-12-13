@@ -66,10 +66,10 @@ public class SimpleWriterTest extends TestCase {
 		Book book = new Book("myBook");
 		Sheet sheet = book.addSheet("sheet1");
 		sheet.setMathContext(new MathContext(12, RoundingMode.CEILING));
-		sheet.addCell("cell1").setStringValue("abcde");
-		sheet.addCell("cell2").setNumberValue("123");
+		sheet.addCell("cell1").setTextValue("abcde");
+		sheet.addCell("cell2").setNumberValue(123);
 		sheet.addCell("cell3").setFormula("cell2*3.14");
-		sheet.addCell("cell4").setStringValue("string\nwith\nreturn");
+		sheet.addCell("cell4").setTextValue("string\nwith\nreturn");
 
 		sheet.getCell("cell1").setLabel("ラベルには日本語なども使用可能!?/ <>_+-*/^\"");
 
@@ -78,16 +78,16 @@ public class SimpleWriterTest extends TestCase {
 		group.addCells(cellNames);
 
 		sheet.addTable("newTable1#", 1, 1);
-		sheet.getCell("newTable1#R1C1").setNumberValue("123");
+		sheet.getCell("newTable1#R1C1").setNumberValue(123);
 
 		sheet.addTable("newTable2#", 1, 2);
-		sheet.getCell("newTable2#R1C2").setNumberValue("11111");
+		sheet.getCell("newTable2#R1C2").setNumberValue(11111);
 
 		sheet.addTable("newTable3#", 2, 1);
-		sheet.getCell("newTable3#R2C1").setNumberValue("22222");
+		sheet.getCell("newTable3#R2C1").setNumberValue(22222);
 
 		sheet.addTable("newTable4#", 10, 3);
-		sheet.getCell("newTable4#R10C3").setNumberValue("33333");
+		sheet.getCell("newTable4#R10C3").setNumberValue(33333);
 
 
 		ConcurrentBookWrapper cbr = new ConcurrentBookWrapper(book);

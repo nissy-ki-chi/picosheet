@@ -362,15 +362,15 @@ public class CalculationTest extends TestCase {
 		assertTrue(cell.getValue() instanceof Value.Bool);
 		assertTrue(cell.getValue().asBoolean());
 
-		Cell cell1 = sheet.addCell("cell1").setNumberValue("1");
-		Cell cell2 = sheet.addCell("cell2").setNumberValue("1");
+		Cell cell1 = sheet.addCell("cell1").setNumberValue(1);
+		Cell cell2 = sheet.addCell("cell2").setNumberValue(1);
 		Cell compareCell = sheet.addCell("compare").setFormula("cell1=cell2");
 		assertTrue(compareCell.getValue() instanceof Value.Bool);
 		assertTrue(compareCell.getValue().asBoolean());
-		cell1.setNumberValue("2");
+		cell1.setNumberValue(2);
 		assertTrue(compareCell.getValue() instanceof Value.Bool);
 		assertFalse(compareCell.getValue().asBoolean());
-		cell1.setNumberValue("-1");
+		cell1.setNumberValue(-1);
 		assertTrue(compareCell.getValue() instanceof Value.Bool);
 		assertFalse(compareCell.getValue().asBoolean());
 		cell1.setBooleanValue(true);
@@ -379,11 +379,11 @@ public class CalculationTest extends TestCase {
 		cell1.setBooleanValue(false);
 		assertTrue(compareCell.getValue() instanceof Value.Bool);
 		assertFalse(compareCell.getValue().asBoolean());
-		cell1.setStringValue("abcde");
+		cell1.setTextValue("abcde");
 		assertTrue(compareCell.getValue() instanceof Value.Bool);
 		assertFalse(compareCell.getValue().asBoolean());
-		cell1.setNumberValue("1");
-		cell2.setNumberValue("2");
+		cell1.setNumberValue(1);
+		cell2.setNumberValue(2);
 		compareCell.setFormula("SUM(cell1, cell2) = 3");
 		assertTrue(compareCell.getValue() instanceof Value.Bool);
 		assertTrue(compareCell.getValue().asBoolean());
@@ -759,24 +759,24 @@ public class CalculationTest extends TestCase {
 
 		sheet.getCell("targetCell").setFormula("3");
 
-		Cell cell1 = sheet.addCell("Cell1").setNumberValue("1");
-		Cell cell2 = sheet.addCell("Cell2").setNumberValue("2");
+		Cell cell1 = sheet.addCell("Cell1").setNumberValue(1);
+		Cell cell2 = sheet.addCell("Cell2").setNumberValue(2);
 		Cell calcCell = sheet.addCell("calcCell").setFormula("Cell1+Cell2");
 		assertEquals("3", calcCell.getValueString());
-		cell2.setNumberValue("3");
+		cell2.setNumberValue(3);
 		assertEquals("4", calcCell.getValueString());
 
 		Cell calcCell2 = sheet.addCell("calcCell2").setFormula("calcCell + 3");
 		assertEquals("7", calcCell2.getValueString());
-		cell1.setNumberValue("2");
+		cell1.setNumberValue(2);
 		assertEquals("8", calcCell2.getValueString());
 
 		Cell calcCell3 = sheet.addCell("calcCell3").setFormula("calcCell2 + 4");
 		assertEquals("12", calcCell3.getValueString());
-		cell1.setNumberValue("3");
+		cell1.setNumberValue(3);
 		assertEquals("13", calcCell3.getValueString());
 
-		cell1.setNumberValue("4");
+		cell1.setNumberValue(4);
 		assertEquals("14", calcCell3.getValueString());
 
 		calcCell.setFormula("Cell1+Cell2+1");
@@ -799,24 +799,24 @@ public class CalculationTest extends TestCase {
 		sheet.getCell("targetCell").setFormula("4");
 
 		book.recalcDisable();
-		Cell cell1 = sheet.addCell("Cell1").setNumberValue("1");
-		Cell cell2 = sheet.addCell("Cell2").setNumberValue("2");
+		Cell cell1 = sheet.addCell("Cell1").setNumberValue(1);
+		Cell cell2 = sheet.addCell("Cell2").setNumberValue(2);
 		Cell calcCell = sheet.addCell("calcCell").setFormula("Cell1+Cell2");
 //		assertEquals("3", calcCell.getString());
-		cell2.setNumberValue("3");
+		cell2.setNumberValue(3);
 //		assertEquals("4", calcCell.getString());
 
 		Cell calcCell2 = sheet.addCell("calcCell2").setFormula("calcCell + 3");
 //		assertEquals("7", calcCell2.getString());
-		cell1.setNumberValue("2");
+		cell1.setNumberValue(2);
 //		assertEquals("8", calcCell2.getString());
 
 		Cell calcCell3 = sheet.addCell("calcCell3").setFormula("calcCell2 + 4");
 //		assertEquals("12", calcCell3.getString());
-		cell1.setNumberValue("3");
+		cell1.setNumberValue(3);
 //		assertEquals("13", calcCell3.getString());
 
-		cell1.setNumberValue("4");
+		cell1.setNumberValue(4);
 //		assertEquals("14", calcCell3.getString());
 
 		calcCell.setFormula("Cell1+Cell2+1");
@@ -840,8 +840,8 @@ public class CalculationTest extends TestCase {
 
 		sheet.getCell("targetCell").setFormula("5");
 
-		sheet.addCell("cell1").setNumberValue("1");
-		sheet.addCell("cell2").setNumberValue("2");
+		sheet.addCell("cell1").setNumberValue(1);
+		sheet.addCell("cell2").setNumberValue(2);
 
 		sheet.addCell("altCell").setFormula("cell2");
 
@@ -853,7 +853,7 @@ public class CalculationTest extends TestCase {
 		assertEquals("5", sheet.getCell("cell5").getValueString());
 
 		book.recalcDisable();
-		sheet.addCell("cell2").setNumberValue("3");
+		sheet.addCell("cell2").setNumberValue(3);
 		sheet.addCell("altCell").setFormula("cell2");
 
 		sheet.addCell("cell3").setFormula("cell1+cell2");
@@ -864,7 +864,7 @@ public class CalculationTest extends TestCase {
 		assertEquals("7", sheet.getCell("cell5").getValueString());
 
 		book.recalcDisable();
-		sheet.addCell("cell2").setNumberValue("4");
+		sheet.addCell("cell2").setNumberValue(4);
 //		sheet.addCell("cell5").setFormula("cell4+altCell");
 //		sheet.addCell("altCell").setFormula("cell2");
 
@@ -884,12 +884,12 @@ public class CalculationTest extends TestCase {
 	public void testRefErrorToNormalResult() throws Exception {
 		sheet.addCell("cell1").setFormula("cell2");
 		assertEquals("#INVALID_REFERENCE!", sheet.getCell("cell1").getValueString());
-		sheet.addCell("cell2").setNumberValue("10");
+		sheet.addCell("cell2").setNumberValue(10);
 		assertEquals("10", sheet.getCell("cell1").getValueString());
 		sheet.addCell("cell2").setFormula("cell3");
 		assertEquals("#INVALID_REFERENCE!", sheet.getCell("cell1").getValueString());
 		assertEquals("#INVALID_REFERENCE!", sheet.getCell("cell2").getValueString());
-		sheet.addCell("cell3").setNumberValue("10");
+		sheet.addCell("cell3").setNumberValue(10);
 		assertEquals("10", sheet.getCell("cell1").getValueString());
 		assertEquals("10", sheet.getCell("cell2").getValueString());
 		assertEquals("10", sheet.getCell("cell3").getValueString());
@@ -908,7 +908,7 @@ public class CalculationTest extends TestCase {
 		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell1").getValueString());
 		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell2").getValueString());
 		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell3").getValueString());
-		sheet.addCell("cell3").setNumberValue("11");
+		sheet.addCell("cell3").setNumberValue(11);
 		assertEquals("11", sheet.getCell("cell1").getValueString());
 		assertEquals("11", sheet.getCell("cell2").getValueString());
 		assertEquals("11", sheet.getCell("cell3").getValueString());
@@ -919,7 +919,7 @@ public class CalculationTest extends TestCase {
 
 		sheet.addCell("cell2_1").setFormula("cell2");
 		assertEquals("#CIRCULAR_REFERENCE!", sheet.getCell("cell2_1").getValueString());
-		sheet.addCell("cell3").setNumberValue("11");
+		sheet.addCell("cell3").setNumberValue(11);
 		assertEquals("11", sheet.getCell("cell1").getValueString());
 		assertEquals("11", sheet.getCell("cell2").getValueString());
 		assertEquals("11", sheet.getCell("cell2_1").getValueString());
@@ -956,8 +956,8 @@ public class CalculationTest extends TestCase {
 	public void testAnotherSheetCalc() throws IllegalStateException, ReferenceNotFoundException {
 		Sheet sheet2 = book.addSheet("sheet2");
 
-		sheet.addCell("sheet_cell1").setNumberValue("10");
-		sheet2.addCell("sheet2_cell1").setNumberValue("20");
+		sheet.addCell("sheet_cell1").setNumberValue(10);
+		sheet2.addCell("sheet2_cell1").setNumberValue(20);
 		sheet.addCell("calcCell").setFormula("mySheet!sheet_cell1 + sheet2!sheet2_cell1");
 		assertEquals(new BigDecimal("30"), sheet.getCell("calcCell").getValue().asNumber());
 	}
@@ -968,10 +968,10 @@ public class CalculationTest extends TestCase {
 	public void testAnotherSheetTableCalc() {
 		Sheet sheet2 = book.addSheet("sheet2");
 		Table table = sheet2.addTable("t#", 2, 2);
-		table.getCell(1, 1).setNumberValue("1");
-		table.getCell(2, 1).setNumberValue("2");
-		table.getCell(1, 2).setNumberValue("3");
-		table.getCell(2, 2).setNumberValue("4");
+		table.getCell(1, 1).setNumberValue(1);
+		table.getCell(2, 1).setNumberValue(2);
+		table.getCell(1, 2).setNumberValue(3);
+		table.getCell(2, 2).setNumberValue(4);
 
 		sheet.addCell("address").setFormula("sheet2!t#R1C1 + 10");
 		assertEquals(new BigDecimal("11"), sheet.getCell("address").getValue().asNumber());
@@ -983,7 +983,7 @@ public class CalculationTest extends TestCase {
 		assertEquals(new BigDecimal("3"), sheet.getCell("range").getValue().asNumber());
 
 		// 参照先のテーブルの値を変えると再計算されること
-		table.getCell(1, 1).setNumberValue("5");
+		table.getCell(1, 1).setNumberValue(5);
 		assertEquals(new BigDecimal("15"), sheet.getCell("address").getValue().asNumber());
 		assertEquals(new BigDecimal("14"), sheet.getCell("whole").getValue().asNumber());
 		assertEquals(new BigDecimal("7"), sheet.getCell("range").getValue().asNumber());
@@ -994,15 +994,15 @@ public class CalculationTest extends TestCase {
 	 */
 	public void testAnotherSheetGroupCalc() {
 		Sheet sheet2 = book.addSheet("sheet2");
-		Cell c1 = sheet2.addCell("c1").setNumberValue("1");
-		Cell c2 = sheet2.addCell("c2").setNumberValue("2");
+		Cell c1 = sheet2.addCell("c1").setNumberValue(1);
+		Cell c2 = sheet2.addCell("c2").setNumberValue(2);
 		sheet2.addGroup("g@").addCell(c1).addCell(c2);
 
 		sheet.addCell("groupSum").setFormula("SUM(sheet2!g@)");
 		assertEquals(new BigDecimal("3"), sheet.getCell("groupSum").getValue().asNumber());
 
 		// 参照先のグループのセルの値を変えると再計算されること
-		c1.setNumberValue("5");
+		c1.setNumberValue(5);
 		assertEquals(new BigDecimal("7"), sheet.getCell("groupSum").getValue().asNumber());
 	}
 
@@ -1010,8 +1010,8 @@ public class CalculationTest extends TestCase {
 	 * true、falseで始まる名前のセルを参照できること(#10)
 	 */
 	public void testBooleanPrefixedCellName() {
-		sheet.addCell("trueValue").setNumberValue("1");
-		sheet.addCell("falsehood").setNumberValue("2");
+		sheet.addCell("trueValue").setNumberValue(1);
+		sheet.addCell("falsehood").setNumberValue(2);
 
 		sheet.addCell("calc1").setFormula("trueValue + 1");
 		assertEquals(new BigDecimal("2"), sheet.getCell("calc1").getValue().asNumber());
@@ -1047,7 +1047,7 @@ public class CalculationTest extends TestCase {
 	public void testNonDefaultSheetCalc() {
 		Sheet anotherSheet = book.addSheet("anotherSheet");
 
-		anotherSheet.addCell("another1").setNumberValue("123");
+		anotherSheet.addCell("another1").setNumberValue(123);
 		anotherSheet.addCell("another2").setFormula("another1 * 10");
 		assertEquals("1230", anotherSheet.getCell("another2").getValueString());
 	}

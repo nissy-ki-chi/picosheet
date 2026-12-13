@@ -121,7 +121,7 @@ public class TableTest extends TestCase {
 	public void testCreateSameNameTable() throws ReferenceNotFoundException {
 		// 同じ名前のテーブルを作成しようとした場合、既存のテーブルが返されること
 		Table alreadyTable = sheet.addTable("alreadyCreated#", 3, 4);
-		sheet.getCell("alreadyCreated#R1C1").setNumberValue("123");
+		sheet.getCell("alreadyCreated#R1C1").setNumberValue(123);
 		assertEquals(new BigDecimal("123"), sheet.getCell("alreadyCreated#R1C1").getValue().asNumber());
 		assertEquals(3, alreadyTable.getRowSize());
 		assertEquals(4, alreadyTable.getColSize());
@@ -198,7 +198,7 @@ public class TableTest extends TestCase {
 
 	public void testInsertRow() throws IllegalStateException, ReferenceNotFoundException {
 		// テーブルに行を挿入できること
-		table.getCell(1, 1).setNumberValue("10");
+		table.getCell(1, 1).setNumberValue(10);
 		table.insertRow(1);
 		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
 		assertEquals(new BigDecimal("10"), table.getCell(2, 1).getValue().asNumber());
@@ -238,7 +238,7 @@ public class TableTest extends TestCase {
 
 	public void testInsertRow4() throws IllegalStateException, ReferenceNotFoundException {
 		// テーブルに行を挿入できること
-		table.getCell(1, 1).setNumberValue("10");
+		table.getCell(1, 1).setNumberValue(10);
 		table.insertRow(1, 1);
 		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
 		assertEquals(new BigDecimal("10"), table.getCell(2, 1).getValue().asNumber());
@@ -279,7 +279,7 @@ public class TableTest extends TestCase {
 
 	public void testInsertColumn() throws IllegalStateException, ReferenceNotFoundException {
 		// テーブルに列を挿入できること
-		table.getCell(1, 1).setNumberValue("10");
+		table.getCell(1, 1).setNumberValue(10);
 		table.insertColumn(1);
 		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
 		assertEquals(new BigDecimal("10"), table.getCell(1, 2).getValue().asNumber());
@@ -318,7 +318,7 @@ public class TableTest extends TestCase {
 
 	public void testInsertColumn4() throws IllegalStateException, ReferenceNotFoundException {
 		// テーブルに列を挿入できること
-		table.getCell(1, 1).setNumberValue("10");
+		table.getCell(1, 1).setNumberValue(10);
 		table.insertColumn(1, 1);
 		assertTrue(table.getCell(1, 1).getValue() instanceof Value.Empty);
 		assertEquals(new BigDecimal("10"), table.getCell(1, 2).getValue().asNumber());
@@ -401,15 +401,15 @@ public class TableTest extends TestCase {
 
 	public void testSetTableCell() throws ReferenceNotFoundException {
 		// アドレスつきテーブル名指定で得たセルに値をセットできること
-		sheet.getCell("myTable#R1C1").setNumberValue("10");
-		sheet.getCell("myTable#R1C2").setNumberValue("20");
+		sheet.getCell("myTable#R1C1").setNumberValue(10);
+		sheet.getCell("myTable#R1C2").setNumberValue(20);
 	}
 
 
 	public void testTableCellCalc() throws ReferenceNotFoundException {
 		// アドレスつきテーブル名指定でセルの計算ができること
-		sheet.getCell("myTable#R1C1").setNumberValue("10");
-		sheet.getCell("myTable#R1C2").setNumberValue("20");
+		sheet.getCell("myTable#R1C1").setNumberValue(10);
+		sheet.getCell("myTable#R1C2").setNumberValue(20);
 
 		sheet.getCell("myTable#R1C3").setFormula("myTable#R1C1+myTable#R1C2");
 		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().asNumber());
@@ -421,34 +421,34 @@ public class TableTest extends TestCase {
 
 	public void testTableCellCalc2() throws ReferenceNotFoundException {
 		// アドレスつきテーブル名指定でセルの計算ができること
-		Cell r1c1 = sheet.getCell("myTable#R1C1").setNumberValue("10");
-		Cell r1c2 = sheet.getCell("myTable#R1C2").setNumberValue("20");
+		Cell r1c1 = sheet.getCell("myTable#R1C1").setNumberValue(10);
+		Cell r1c2 = sheet.getCell("myTable#R1C2").setNumberValue(20);
 
 		sheet.getCell("myTable#R1C3").setFormula("myTable#R1C1+myTable#R1C2");
 		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
-		r1c1.setNumberValue("11");
+		r1c1.setNumberValue(11);
 		assertEquals(new BigDecimal("31"), sheet.getCell("myTable#R1C3").getValue().asNumber());
-		r1c2.setNumberValue("22");
+		r1c2.setNumberValue(22);
 		assertEquals(new BigDecimal("33"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 	}
 
 
 	public void testFunctionCalc() throws ReferenceNotFoundException {
 		// 関数にアドレス付きテーブル名指定が使えること
-		Cell r1c1 = sheet.getCell("myTable#R1C1").setNumberValue("10");
-		Cell r1c2 = sheet.getCell("myTable#R1C2").setNumberValue("20");
+		Cell r1c1 = sheet.getCell("myTable#R1C1").setNumberValue(10);
+		Cell r1c2 = sheet.getCell("myTable#R1C2").setNumberValue(20);
 
 		sheet.getCell("myTable#R1C3").setFormula("SUM(myTable#R1C1,myTable#R1C2)");
 		assertEquals(new BigDecimal("30"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
-		Cell r2c5 = sheet.getCell("myTable#R2C5").setNumberValue("100");
+		Cell r2c5 = sheet.getCell("myTable#R2C5").setNumberValue(100);
 		sheet.getCell("myTable#R1C3").setFormula("SUM(myTable#R1C1,myTable#R1C2, myTable#R2C5)");
 		assertEquals(new BigDecimal("130"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
-		r1c1.setNumberValue("11");
-		r1c2.setNumberValue("21");
-		r2c5.setNumberValue("101");
+		r1c1.setNumberValue(11);
+		r1c2.setNumberValue(21);
+		r2c5.setNumberValue(101);
 		assertEquals(new BigDecimal("133"), sheet.getCell("myTable#R1C3").getValue().asNumber());
 
 	}
@@ -458,7 +458,7 @@ public class TableTest extends TestCase {
 		for (int rowPos = 1; rowPos <= table.getRowSize(); rowPos++) {
 			for (int colPos = 1; colPos <= table.getColSize(); colPos++) {
 				sheet.getTable("myTable#").getCell(rowPos, colPos)
-					.setNumberValue("1");
+					.setNumberValue(1);
 			}
 		}
 
@@ -617,7 +617,7 @@ public class TableTest extends TestCase {
 		for (int rowPos = 1; rowPos <= table.getRowSize(); rowPos++) {
 			for (int colPos = 1; colPos <= table.getColSize(); colPos++) {
 				sheet.getTable("myTable#").getCell(rowPos, colPos)
-					.setNumberValue("1");
+					.setNumberValue(1);
 			}
 		}
 
@@ -626,35 +626,35 @@ public class TableTest extends TestCase {
 		assertEquals(new BigDecimal("150"), sumTotal.getValue().asNumber());
 		assertEquals(new BigDecimal("15"), sumRange1.getValue().asNumber());
 
-		table.getCell(1, 1).setNumberValue("10");
+		table.getCell(1, 1).setNumberValue(10);
 		assertEquals(new BigDecimal("24"), sumRange1.getValue().asNumber());
 
-		table.getCell(1, 4).setNumberValue("10");
+		table.getCell(1, 4).setNumberValue(10);
 		assertEquals(new BigDecimal("24"), sumRange1.getValue().asNumber());
 
-		table.getCell(4, 1).setNumberValue("10");
+		table.getCell(4, 1).setNumberValue(10);
 		assertEquals(new BigDecimal("177"), sumTotal.getValue().asNumber());
 		assertEquals(new BigDecimal("33"), sumRange1.getValue().asNumber());
 
 		Cell sumRange2 = sheet.addCell("sumRange2").setFormula("SUM(myTable#R6C1:R10Cx)");
 		assertEquals(new BigDecimal("50"), sumRange2.getValue().asNumber());
 
-		table.getCell(6, 1).setNumberValue("10");
+		table.getCell(6, 1).setNumberValue(10);
 		assertEquals(new BigDecimal("186"), sumTotal.getValue().asNumber());
 		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
 		assertEquals(new BigDecimal("59"), sumRange2.getValue().asNumber());
 
-		table.getCell(7, 9).setNumberValue("10");
+		table.getCell(7, 9).setNumberValue(10);
 		assertEquals(new BigDecimal("195"), sumTotal.getValue().asNumber());
 		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
 		assertEquals(new BigDecimal("68"), sumRange2.getValue().asNumber());
 
-		Cell anotherCell = sheet.addCell("anotherCell").setNumberValue("100");
+		Cell anotherCell = sheet.addCell("anotherCell").setNumberValue(100);
 		table.getCell(7, 10).setFormula("anotherCell / 2");
 		assertEquals(new BigDecimal("244"), sumTotal.getValue().asNumber());
 		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
 		assertEquals(new BigDecimal("117"), sumRange2.getValue().asNumber());
-		anotherCell.setNumberValue("200");
+		anotherCell.setNumberValue(200);
 		assertEquals(new BigDecimal("294"), sumTotal.getValue().asNumber());
 		assertEquals(new BigDecimal("42"), sumRange1.getValue().asNumber());
 		assertEquals(new BigDecimal("167"), sumRange2.getValue().asNumber());
@@ -665,13 +665,13 @@ public class TableTest extends TestCase {
 	public void testCircularReferenceTable1() {
 		
 		Table t1 = sheet.addTable("circular1#", 2, 2);
-		t1.getCell(1, 2).setNumberValue("100");
-		t1.getCell(2, 1).setNumberValue("200");
-		t1.getCell(2, 2).setNumberValue("300");
+		t1.getCell(1, 2).setNumberValue(100);
+		t1.getCell(2, 1).setNumberValue(200);
+		t1.getCell(2, 2).setNumberValue(300);
 		Table t2 = sheet.addTable("circular2#", 2, 2);
-		t2.getCell(1, 2).setNumberValue("1");
-		t2.getCell(2, 1).setNumberValue("2");
-		t2.getCell(2, 2).setNumberValue("3");
+		t2.getCell(1, 2).setNumberValue(1);
+		t2.getCell(2, 1).setNumberValue(2);
+		t2.getCell(2, 2).setNumberValue(3);
 		Cell t1r1c1 = sheet.getCell("circular1#R1C1").setFormula("SUM(circular2#)");
 		assertTrue(t1r1c1.getStatus() == CellStatus.CALCULATED);
 		
@@ -685,13 +685,13 @@ public class TableTest extends TestCase {
 	public void testCircularReferenceTable2() {
 		
 		Table t1 = sheet.addTable("circular1#", 2, 2);
-		t1.getCell(1, 2).setNumberValue("100");
-		t1.getCell(2, 1).setNumberValue("200");
-		t1.getCell(2, 2).setNumberValue("300");
+		t1.getCell(1, 2).setNumberValue(100);
+		t1.getCell(2, 1).setNumberValue(200);
+		t1.getCell(2, 2).setNumberValue(300);
 		Table t2 = sheet.addTable("circular2#", 2, 2);
-		t2.getCell(1, 2).setNumberValue("1");
-		t2.getCell(2, 1).setNumberValue("2");
-		t2.getCell(2, 2).setNumberValue("3");
+		t2.getCell(1, 2).setNumberValue(1);
+		t2.getCell(2, 1).setNumberValue(2);
+		t2.getCell(2, 2).setNumberValue(3);
 		Cell t1r1c1 = sheet.getCell("circular1#R1C1").setFormula("SUM(circular2#)");
 		assertTrue(t1r1c1.getStatus() == CellStatus.CALCULATED);
 		

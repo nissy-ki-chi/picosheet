@@ -279,7 +279,16 @@ public abstract class Cell implements Comparable<Cell> {
 
 	/**
 	 * セルの値をセットします。<br>
-	 * 値として渡された文字列をチェックし、適切な型の値として保存します。
+	 * 渡された文字列から値の型を推測します(DESIGN.md 3.17)。次の順に調べます。
+	 * <ol>
+	 * <li><code>null</code> か空の文字列なら、空の値</li>
+	 * <li>数値として読めれば、数値</li>
+	 * <li><code>=</code> で始まれば、式</li>
+	 * <li><code>TRUE</code>・<code>FALSE</code>(大文字と小文字は区別しない)なら、真偽値</li>
+	 * <li>ISO 8601 の決まった形(DESIGN.md 3.12)なら、日時</li>
+	 * <li>それ以外は、文字列</li>
+	 * </ol>
+	 * 型が分かっている値は、<code>setNumberValue</code> などの型ごとのメソッドで入れてください。
 	 * @param value 値の文字列表現
 	 * @return このセル
 	 */
@@ -288,19 +297,22 @@ public abstract class Cell implements Comparable<Cell> {
 		if (value == null || value.equals("")) {
 			setValue(EMPTY_VALUE);
 		} else if (isNumString(value)) {
-			setNumberValue(value);
+			setNumberValue(new BigDecimal(value));
 		} else if (isFormulaString(value)){
 			setFormula(value);
+		} else if (value.equalsIgnoreCase("TRUE")) {
+			setBooleanValue(true);
+		} else if (value.equalsIgnoreCase("FALSE")) {
+			setBooleanValue(false);
 		} else {
 			// ISO 8601 の決まった形だけを日時として読む(DESIGN.md 3.12)
 			Optional<LocalDateTime> dateTime = DateTimes.parse(value);
 			if (dateTime.isPresent()) {
 				setDateTimeValue(dateTime.get());
 			} else {
-				setStringValue(value);
+				setTextValue(value);
 			}
 		}
-		// TODO:数値と式以外にも判断できないといけない
 
 		return this;
 	}
@@ -373,20 +385,22 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
-	 * セルに数値をセットします
+	 * セルに数値をセットします。シートの <code>MathContext</code> の桁数に丸めて持ちます(DESIGN.md 3.17)。
 	 *
-	 * @param numString
-	 *            数値の文字列表現
+	 * @param number セルの値
 	 * @return このセルオブジェクトへの参照
+	 * @throws NullPointerException <code>number</code> が <code>null</code> の場合
 	 */
-	public Cell setNumberValue(String numString) {
+	public Cell setNumberValue(BigDecimal number) {
+		// セルを変える前に、値を作っておく
+		Value value = new Value.Numeric(number.round(getSheet().getMathContext()));
 		// セルのタイプを数値にセット
 		this._cellType = CellType.NUMBER;
 		// このセルが行っていたセル参照をすべて削除
 		removeReferenceFromResolver();
 
 		// 値をセット
-		this._value = new Value.Numeric(new BigDecimal(numString, getSheet().getMathContext()));
+		this._value = value;
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
 
@@ -398,13 +412,39 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
-	 * セルに文字列をセットします
+	 * セルに数値をセットします。<code>int</code> を渡したときも、このメソッドが呼ばれます。
+	 *
+	 * @param number セルの値
+	 * @return このセルオブジェクトへの参照
+	 */
+	public Cell setNumberValue(long number) {
+		return setNumberValue(BigDecimal.valueOf(number));
+	}
+
+	/**
+	 * セルに数値をセットします。<br>
+	 * <code>BigDecimal.valueOf(double)</code> で変換するので、<code>0.1</code> は <code>0.1</code> になります
+	 * (<code>Double.toString</code> と同じ、一番短い10進数の形。DESIGN.md 3.17)。
+	 *
+	 * @param number セルの値
+	 * @return このセルオブジェクトへの参照
+	 * @throws IllegalArgumentException <code>NaN</code> か無限大の場合
+	 */
+	public Cell setNumberValue(double number) {
+		if (Double.isNaN(number) || Double.isInfinite(number)) {
+			throw new IllegalArgumentException("数値ではない値はセルに入れられません: " + number);
+		}
+		return setNumberValue(BigDecimal.valueOf(number));
+	}
+
+	/**
+	 * セルに文字列をセットします。文字列から型を推測しません。
 	 *
 	 * @param string
 	 *            セルの値
 	 * @return このセルオブジェクトへの参照
 	 */
-	public Cell setStringValue(String string) {
+	public Cell setTextValue(String string) {
 		// セルのタイプを文字列にセット
 		this._cellType = CellType.STRING;
 		// このセルが行っていたセル参照をすべて削除

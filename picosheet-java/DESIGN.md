@@ -739,6 +739,12 @@ module com.nissy_ki_chi.picosheet {
 - `setValue(String)` は `TRUE`・`FALSE` を真偽値として読む（2026-12-13 に決定）。大文字と小文字は区別しない（式の中の真偽値と同じ）。
   - **理由**：Excel は入力された `TRUE`・`FALSE` を真偽値にする（1.2）。`setValue(String)` にも、数値と式以外の入力も受け付けられるようにする、という TODO が前から書いてある。
 
+**作ったときに決めたこと**（2026-12-13）
+- `setValue(String)` は、空、数値、式（`=` で始まる）、`TRUE`・`FALSE`、日時、文字列の順に調べる。`TRUE`・`FALSE` は前後に空白があると文字列にする（数値や日時と同じ扱い）。
+- `setNumberValue` は、値を作って丸めてからセルを変える。`null` や `NaN` を渡して例外になったときは、セルは元のまま。
+- `XMLReader` は、型が `NUM` のセルを `new BigDecimal(...)` で読み、型の付いていない値は `setValue(String)` で読む。
+- テストの `setNumberValue("1200")` は `setNumberValue(1200)` に、小数や桁の大きい値は `setNumberValue(new BigDecimal("..."))` に書き換えた。数値として読めない文字列（`1.2.`）のテストは、`setValue(String)` で文字列になることを確かめる形にした。
+
 ---
 
 ## 4. 未決定事項

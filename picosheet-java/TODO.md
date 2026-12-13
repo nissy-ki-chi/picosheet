@@ -32,7 +32,7 @@
 | # | 種類 | 内容 | 関係する箇所 |
 |---|---|---|---|
 | 20 | 機能 | `ROUND`、`MAX`、`MIN`、`COUNT`、`VLOOKUP` などの関数がない | `BuiltinFunctions` |
-| 23 | 仕様 | 桁の大きい数を `getValueString()` で取り出すと、指数表記になる。`&` で文字列にしたとき（1.2 の「数値を文字列にしたとき」）と形が違う（2026-12-06 に再確認） | `setNumberValue("1234567890123456789")` → `"1.234567890123457E+18"`（桁も16桁に丸められている）。`10^20` → `"1.000000000000000E+20"`（`10^20&""` は `"100000000000000000000"`） | `Cell.getValueString`、`Cell.setNumberValue` |
+| 23 | 仕様 | 桁の大きい数を `getValueString()` で取り出すと、指数表記になる。`&` で文字列にしたとき（1.2 の「数値を文字列にしたとき」）と形が違う（2026-12-06 に再確認） | `setNumberValue(new BigDecimal("1234567890123456789"))` → `"1.234567890123457E+18"`（桁も16桁に丸められている）。`10^20` → `"1.000000000000000E+20"`（`10^20&""` は `"100000000000000000000"`） | `Cell.getValueString`、`Cell.setNumberValue` |
 | 28 | 仕様 | `Sheet.getCells()` と `getCellNames()` にテーブルの中のセルが含まれない。シートの全セルを調べるには、テーブルを別に回す必要がある | `Sheet`、`Table` |
 | 41 | 機能 | 書式（表示の形）の機能がない。日時はいつも `2026-05-10T00:00:00.000` の形になり、`DD-MM-YYYY` などで表示したり読んだりできない | DESIGN.md 4.7 |
 
@@ -46,11 +46,11 @@
 | 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper`（シート名のないセル名を、`Resolver` の「今のシート」から探している。2026-12-13：#31 まで対応しない） | |
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | |
 | 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する。2026-12-13：今は変えない。この方針が大事になる場面（`Cell` を `HashSet` に入れたまま名前を変える所など）が出てきたら、もう一度検討する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode`、`Group.equals`（`hashCode` を上書きしていない） | |
-| 37 | 設計 | 数値を `String` で渡す必要がある（`setNumberValue("1200")`）。`setValue(String)` は文字列から型を推測する（日付の書式をいくつも試す） | 2026-12-13 に決定（DESIGN.md 3.17）：`setNumberValue(BigDecimal)`・`(long)`・`(double)` にし、`String` 版はなくす。`setStringValue` は `setTextValue` にする。文字列からの推測は `Cell` に最小限で残す。推測するメソッドは `setValue(String)` のままで、`TRUE`・`FALSE` も真偽値として読む。まだ作っていない | `Cell.setValue`、`Cell.setNumberValue`、`Cell.setStringValue` | #23 |
 | 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。今あるのは独自のテキスト形式（`TextLoader`）と XML だけ | モデル全体（セル・式・グループ・テーブル）を JSON で渡し、すべての値とエラーをまとめて JSON で返す | `io/` | #5、旧 #8 |
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- 数値を `String` で渡す必要があり、`setValue(String)` だけが型を推測していた問題（旧 #37。DESIGN.md 3.17）。`setNumberValue` は `BigDecimal`・`long`・`double` を受け取り、`String` 版はなくした。`setStringValue` は `setTextValue` にした。`setValue(String)` は `TRUE`・`FALSE` も論理値として読む
 - `Group.addCell(String)` が、グループのあるシートではなくデフォルトシート（最初のシート）からセルを探す不具合（旧 #29。グループのシートから探すようにした。`GroupTest.testAddCellByNameOnSecondSheet`）
 - `module-info.java` を作り、公開の2つのパッケージ（`com.nissy_ki_chi.picosheet`、`...io`）だけを `exports` した（旧 #43。DESIGN.md 3.16）。モジュールパスでは `internal` が使えないことを確かめた。マニフェストの `Automatic-Module-Name` は消した
 - 公開するパッケージと内部のパッケージを分けた（旧 #30、旧 #38、旧 #22。DESIGN.md 3.15）。`core` を `com.nissy_ki_chi.picosheet`（公開）と `...internal`（式の解析と計算）に分け、`util` を `...io` にした。`Resolver`・`Calculator`・`Row`・`RowsChunk` は公開のパッケージの中でパッケージプライベートにし、`Book.getResolver()` もパッケージの中だけにした（代わりに `Book.getCell("シート名!セル名")`）。jar のマニフェストに `Automatic-Module-Name` を書いた。`module-info` は旧 #43 で作った

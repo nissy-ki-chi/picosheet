@@ -137,7 +137,7 @@ public class CellTest extends TestCase {
 		assertTrue(cell.getValue() instanceof Value.Error);
 		assertEquals("=1+1-nonexistenceref", cell.getFormula());
 
-		cell.setNumberValue("123");
+		cell.setNumberValue(123);
 		assertEquals(null, cell.getFormula());
 	}
 
@@ -215,27 +215,27 @@ public class CellTest extends TestCase {
 	}
 
 	public void testGetValue() {
-		cell.setNumberValue("1234");
+		cell.setNumberValue(1234);
 		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("1234")));
 	}
 
 	public void testGetValueString() {
-		cell.setNumberValue("1234");
+		cell.setNumberValue(1234);
 		assertEquals(cell.getValueString(), "1234");
-		cell.setNumberValue("1234.567");
+		cell.setNumberValue(new BigDecimal("1234.567"));
 		assertEquals(cell.getValueString(), "1234.567");
 		cell.setFormula("1+2+3");
 		assertEquals(cell.getValueString(), "6");
 	}
 
 	public void testCompareEqual() {
-		cell.setNumberValue("1");
+		cell.setNumberValue(1);
 		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("1")));
-		cell.setNumberValue("12345677890");
+		cell.setNumberValue(12345677890L);
 		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("12345677890")));
-		cell.setNumberValue("1234.56789");
+		cell.setNumberValue(new BigDecimal("1234.56789"));
 		assertEquals(cell.getValue(), new Value.Numeric(new BigDecimal("1234.56789")));
-		cell.setStringValue("abcdefgABCDEFG");
+		cell.setTextValue("abcdefgABCDEFG");
 		assertEquals(cell.getValue(), new Value.Text("abcdefgABCDEFG"));
 
 		sheet.addCell("emptyCell1");
@@ -253,45 +253,101 @@ public class CellTest extends TestCase {
 	}
 
 	public void testSetNumberValue() {
-		cell.setNumberValue("10");
+		cell.setNumberValue(10);
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("10"));
-		cell.setNumberValue("100000000000");
+		cell.setNumberValue(100000000000L);
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("100000000000"));
-		cell.setNumberValue("-10");
+		cell.setNumberValue(-10);
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("-10"));
-		cell.setNumberValue("-100000000000");
+		cell.setNumberValue(-100000000000L);
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("-100000000000"));
-		cell.setNumberValue("0.1");
+		cell.setNumberValue(new BigDecimal("0.1"));
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("0.1"));
-		cell.setNumberValue("-0.1");
+		cell.setNumberValue(new BigDecimal("-0.1"));
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("-0.1"));
-		cell.setNumberValue("0.000000000001");
+		cell.setNumberValue(new BigDecimal("0.000000000001"));
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("0.000000000001"));
-		cell.setNumberValue("-0.000000000001");
+		cell.setNumberValue(new BigDecimal("-0.000000000001"));
 		assertEquals(cell.getValue().asNumber(), new BigDecimal("-0.000000000001"));
 	}
 
-	public void testSetNumberValue2() {
-		try {
-			cell.setNumberValue("1.2.");
-		} catch (NumberFormatException e) {
-			// OK
-			return;
+	/**
+	 * double はBigDecimal.valueOf で変換する。NaN と無限大は入れられない(DESIGN.md 3.17)
+	 */
+	public void testSetNumberValueDouble() {
+		cell.setNumberValue(0.1);
+		assertEquals(new BigDecimal("0.1"), cell.getValue().asNumber());
+		cell.setNumberValue(-2.5);
+		assertEquals(new BigDecimal("-2.5"), cell.getValue().asNumber());
+		cell.setNumberValue(0.1f);
+		assertEquals(CellType.NUMBER, cell.getCellType());
+
+		for (double d : new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+			try {
+				cell.setNumberValue(d);
+				fail();
+			} catch (IllegalArgumentException e) {
+				// 期待どおり
+			}
 		}
-		fail();
+		// 例外のときは、セルを変えない
+		cell.setNumberValue(1);
+		try {
+			cell.setNumberValue(Double.NaN);
+			fail();
+		} catch (IllegalArgumentException e) {
+			assertEquals(BigDecimal.ONE, cell.getValue().asNumber());
+		}
+		try {
+			cell.setNumberValue((BigDecimal) null);
+			fail();
+		} catch (NullPointerException e) {
+			assertEquals(BigDecimal.ONE, cell.getValue().asNumber());
+		}
 	}
 
-	public void testSetNumberValue3() {
-		try {
-			cell.setNumberValue("1..2");
-		} catch (NumberFormatException e) {
-			// OK
-			return;
-		}
-		fail();
+	/**
+	 * 入れた数値は、シートの MathContext の桁数に丸める
+	 */
+	public void testSetNumberValueRounds() {
+		cell.setNumberValue(new BigDecimal("1234567890123456789"));
+		assertEquals(new BigDecimal("1.234567890123457E+18"), cell.getValue().asNumber());
+		cell.setNumberValue(Long.MAX_VALUE);
+		assertEquals(new BigDecimal("9.223372036854776E+18"), cell.getValue().asNumber());
 	}
-	public void testSetStringValue() {
-		cell.setStringValue("abcde");
+
+	/**
+	 * 数値として読めない文字列は、文字列になる
+	 */
+	public void testSetValueNotNumber() {
+		cell.setValue("1.2.");
+		assertEquals(new Value.Text("1.2."), cell.getValue());
+		cell.setValue("1..2");
+		assertEquals(new Value.Text("1..2"), cell.getValue());
+	}
+
+	/**
+	 * setValue(String) は TRUE・FALSE を真偽値として読む。大文字と小文字は区別しない(DESIGN.md 3.17)
+	 */
+	public void testSetValueBoolean() {
+		cell.setValue("TRUE");
+		assertEquals(new Value.Bool(true), cell.getValue());
+		assertEquals(CellType.BOOLEAN, cell.getCellType());
+		cell.setValue("false");
+		assertEquals(new Value.Bool(false), cell.getValue());
+		cell.setValue("True");
+		assertEquals(new Value.Bool(true), cell.getValue());
+		// 前後に空白があるものや、ほかの文字が付いたものは文字列
+		cell.setValue(" TRUE");
+		assertEquals(new Value.Text(" TRUE"), cell.getValue());
+		cell.setValue("TRUE1");
+		assertEquals(new Value.Text("TRUE1"), cell.getValue());
+		cell.setValue("yes");
+		assertEquals(new Value.Text("yes"), cell.getValue());
+	}
+
+	public void testSetTextValue() {
+		cell.setTextValue("abcde");
 		assertEquals(cell.getValue().asText(), "abcde");
 	}
 
@@ -356,14 +412,14 @@ public class CellTest extends TestCase {
 		assertEquals(true, c1.equals(c2));
 		assertEquals(true, c2.equals(c1));
 
-		c1.setNumberValue("1");
-		c2.setNumberValue("1");
+		c1.setNumberValue(1);
+		c2.setNumberValue(1);
 		assertEquals(true, c1.equals(c1));
 		assertEquals(true, c1.equals(c2));
 		assertEquals(true, c2.equals(c1));
 
-		c1.setNumberValue("123");
-		c2.setNumberValue("456");
+		c1.setNumberValue(123);
+		c2.setNumberValue(456);
 		assertEquals(true, c1.equals(c1));
 		assertEquals(false, c1.equals(c2));
 		assertEquals(false, c2.equals(c1));

@@ -44,7 +44,7 @@ Table table;
 		for (int rowPos = 1; rowPos <= table.getRowSize(); rowPos++) {
 			for (int colPos = 1; colPos <= table.getColSize(); colPos++) {
 				sheet.getTable("myTable#").getCell(rowPos, colPos)
-					.setStringValue("R" + Integer.toString(rowPos) + "C" + Integer.toString(colPos));
+					.setTextValue("R" + Integer.toString(rowPos) + "C" + Integer.toString(colPos));
 			}
 		}
 	}
@@ -120,8 +120,8 @@ Table table;
 		// Rangeを通した場合でも、セルアドレスはTableを基準としていること
 		Range range = table.getRange("R2C2:R6C6");
 
-		table.getCell(1, 1).setNumberValue("1");
-		table.getCell(1, 2).setNumberValue("2");
+		table.getCell(1, 1).setNumberValue(1);
+		table.getCell(1, 2).setNumberValue(2);
 		range.getCell(1, 1).setFormula("R1C1+R1C2");
 		assertEquals(new BigDecimal(3), range.getCell(1, 1).getValue().asNumber());
 		

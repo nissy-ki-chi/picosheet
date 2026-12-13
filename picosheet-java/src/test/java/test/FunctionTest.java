@@ -109,8 +109,8 @@ public class FunctionTest extends TestCase {
 	}
 
 	public void testSumByReference() {
-		sheet.addCell("ref1").setNumberValue("100");
-		sheet.addCell("ref2").setNumberValue("200");
+		sheet.addCell("ref1").setNumberValue(100);
+		sheet.addCell("ref2").setNumberValue(200);
 		sheet.addCell("ref3").setFormula("ref2");
 		sheet.addCell("formula").setFormula("SUM(ref1, ref3)");
 		assertEquals(new BigDecimal(300), sheet.getCell("formula").getValue().asNumber());
@@ -123,8 +123,8 @@ public class FunctionTest extends TestCase {
 	}
 
 	public void testAverageByReference() {
-		sheet.addCell("ref1").setNumberValue("100");
-		sheet.addCell("ref2").setNumberValue("200");
+		sheet.addCell("ref1").setNumberValue(100);
+		sheet.addCell("ref2").setNumberValue(200);
 		sheet.addCell("ref3").setFormula("ref2");
 		sheet.addCell("formula").setFormula("AVERAGE(ref1, ref3)");
 		assertEquals(new BigDecimal(150), sheet.getCell("formula").getValue().asNumber());
@@ -169,11 +169,11 @@ public class FunctionTest extends TestCase {
 		cell.setFormula("IF(true <> true, 10, 20)");
 		assertEquals(new BigDecimal("20"), cell.getValue().asNumber());
 
-		Cell c1 = sheet.addCell("cell1").setNumberValue("100");
+		Cell c1 = sheet.addCell("cell1").setNumberValue(100);
 		Cell c2 = sheet.addCell("cell2").setFormula("cell1 < 150");
 		cell.setFormula("IF(cell2, 10, 20)");
 		assertEquals(new BigDecimal("10"), cell.getValue().asNumber());
-		c1.setNumberValue("200");
+		c1.setNumberValue(200);
 		cell.setFormula("IF(cell2, 10, 20)");
 		assertEquals(new BigDecimal("20"), cell.getValue().asNumber());
 
