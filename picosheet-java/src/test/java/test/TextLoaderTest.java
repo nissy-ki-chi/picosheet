@@ -135,6 +135,54 @@ public class TextLoaderTest extends TestCase {
 	}
 
 	/**
+	 * begincell～endcell と begintable～endtable の中の空行とコメント行は読み飛ばす（#5）。
+	 */
+	public void testBlankAndCommentLinesInCellsAndTables() throws IOException, PicosheetException {
+		String loadString = "beginbook name=b\n" +
+							"beginsheet name=s\n" +
+							"begincell\n" +
+							"\n" +
+							"# 単価\n" +
+							"price=1200\n" +
+							"   \n" +
+							"  # 数量\n" +
+							"qty=3\n" +
+							"total==price*qty\n" +
+							"\n" +
+							"endcell\n" +
+							"begintable name=t# rowsize=2 colsize=1\n" +
+							"\n" +
+							"# 1行目\n" +
+							"R1C1=5\n" +
+							"\n" +
+							"R2C1==t#R1C1*2\n" +
+							"endtable\n" +
+							"endsheet\n" +
+							"endbook\n";
+
+		Book book = new TextLoader().load(new BufferedReader(new StringReader(loadString)));
+
+		assertEquals(3, book.getSheet("s").getCells().size());
+		assertEquals("3600", book.getCell("s!total").getValueString());
+		assertEquals("10", book.getCell("s!t#R2C1").getValueString());
+	}
+
+	/**
+	 * セルの定義として読めない行は、PicosheetException にする。
+	 */
+	public void testInvalidCellLine() throws IOException {
+		String loadString = "beginbook name=b\nbeginsheet name=s\nbegincell\n" +
+							"price 1200\n" +
+							"endcell\nendsheet\nendbook\n";
+		try {
+			new TextLoader().load(new BufferedReader(new StringReader(loadString)));
+			fail();
+		} catch (PicosheetException e) {
+			assertTrue(e.getMessage(), e.getMessage().contains("price 1200"));
+		}
+	}
+
+	/**
 	 * Book.getCell は完全な名前だけを受け付けること。
 	 */
 	public void testBookGetCellNeedsSheetName() throws IOException, PicosheetException {

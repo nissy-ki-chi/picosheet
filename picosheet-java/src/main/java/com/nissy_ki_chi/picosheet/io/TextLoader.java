@@ -253,15 +253,22 @@ public class TextLoader {
 			String line;
 			while ((line = br.readLine()) != null) {
 
+				// 空行とコメント行(# で始まる行)は読み飛ばす(#5)
+				String trimmed = line.trim();
+				if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+					continue;
+				}
+
 				// コンストラクタで渡されたendStringだったら処理を終了
-				if (line.equalsIgnoreCase(_endString)) {
+				if (trimmed.equalsIgnoreCase(_endString)) {
 					return;
 				}
 
-				Matcher m = _cellnameValuePattern.matcher(line);
-				if (m.find() && m.groupCount() != 2) {
+				// 行頭の空白は無視する。値の後ろの空白は値の一部として残す
+				Matcher m = _cellnameValuePattern.matcher(line.stripLeading());
+				if (!m.matches()) {
 					// Cell指定がおかしい
-					throw new PicosheetException("invalid cell definition.");
+					throw new PicosheetException("invalid cell definition: " + line);
 				}
 				String cellName = m.group(1);
 				String cellValue = m.group(2);

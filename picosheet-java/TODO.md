@@ -18,7 +18,6 @@
 ### 例外が発生するもの（呼び出し側の処理まで止まる）
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
-| 5 | 不具合 | `TextLoader` の `begincell`～`endcell` の中に空行やコメント行があると例外になる（2026-12-06 に再確認） | `begincell` の直後に空行を入れる → `IllegalStateException: No match found` | `io/TextLoader.CellCreator.process` |
 
 ### 結果が間違っている、または書いた式が通らないもの
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
@@ -45,10 +44,11 @@
 | 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper`（シート名のないセル名を、`Resolver` の「今のシート」から探している。2026-12-13：#31 まで対応しない） | |
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | |
 | 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する。2026-12-13：今は変えない。この方針が大事になる場面（`Cell` を `HashSet` に入れたまま名前を変える所など）が出てきたら、もう一度検討する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode`、`Group.equals`（`hashCode` を上書きしていない） | |
-| 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。今あるのは独自のテキスト形式（`TextLoader`）と XML だけ | モデル全体（セル・式・グループ・テーブル）を JSON で渡し、すべての値とエラーをまとめて JSON で返す | `io/` | #5、旧 #8 |
+| 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。今あるのは独自のテキスト形式（`TextLoader`）と XML だけ | モデル全体（セル・式・グループ・テーブル）を JSON で渡し、すべての値とエラーをまとめて JSON で返す | `io/` | 旧 #5、旧 #8 |
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- `TextLoader` の `begincell`～`endcell`（と `begintable`～`endtable`）の中に空行やコメント行があると `IllegalStateException` になる不具合（旧 #5。読み飛ばすようにした。`名前=値` の形でない行は `PicosheetException` にした。`TextLoaderTest.testBlankAndCommentLinesInCellsAndTables`、`testInvalidCellLine`）
 - 最初のシートを消すと、そのあと別のシートを消すときに `NullPointerException` になる不具合（旧 #44。`Book.deleteSheet` で、デフォルトシートを名前ではなく同じオブジェクトかどうかで比べるようにした。`BookTest.testDeleteFirstSheetThenAnother`）
 - 数値を `String` で渡す必要があり、`setValue(String)` だけが型を推測していた問題（旧 #37。DESIGN.md 3.17）。`setNumberValue` は `BigDecimal`・`long`・`double` を受け取り、`String` 版はなくした。`setStringValue` は `setTextValue` にした。`setValue(String)` は `TRUE`・`FALSE` も論理値として読む
 - `Group.addCell(String)` が、グループのあるシートではなくデフォルトシート（最初のシート）からセルを探す不具合（旧 #29。グループのシートから探すようにした。`GroupTest.testAddCellByNameOnSecondSheet`）

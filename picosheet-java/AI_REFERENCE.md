@@ -322,7 +322,7 @@ s.addCell("eastTotal").setFormula("SUM(east@)");
 ## 9. テキストファイルから読み込む（`io.TextLoader`）
 
 ```
-# 「#」で始まる行はコメント（ただし begincell～endcell の中には書けない）
+# 「#」で始まる行はコメント。空行とコメント行はどこに書いてもよい
 beginbook name=quote
 beginsheet name=main
 begincell
@@ -347,7 +347,7 @@ Cell total = book.getCell("main!total");   // ブックからは「シート名!
 
 - セルは1行に1つ、`名前=値` の形で書きます。`値` の先頭が `=` なら式になるので、**式の行は `名前==式` になります**。値は `setValue(String)` と同じ決まりで読みます（数値・`TRUE`/`FALSE`・7章の形の日時、それ以外は文字列）。
 - テーブルの中のセルは、テーブル名を付けずに `R1C1=...` と書きます（番号は1から）。
-- **`begincell`～`endcell` と `begintable`～`endtable` の中には、空行もコメントも書けません**。書くと `IllegalStateException: No match found` になります（#5）。
+- `begincell`～`endcell` と `begintable`～`endtable` の中の空行とコメント行（`#` で始まる行）は読み飛ばします。行頭の空白は無視しますが、値の後ろの空白は値の一部になります。`名前=値` の形でない行があると `PicosheetException` になります。
 - シートを2つ以上書くと、セルとテーブルはそれぞれのシートに入ります。式の中の、シート名を付けない参照は、同じシートのセルを指します。
 - ほかに、XML形式で保存・読み込みする `io.XMLWriter` / `io.XMLReader` もあります。
 
