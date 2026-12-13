@@ -165,6 +165,26 @@ public class BookTest extends TestCase {
 	}
 
 	/**
+	 * 最初に追加したシートを消したあとでも、ほかのシートを消せる（#44）。
+	 */
+	public void testDeleteFirstSheetThenAnother() {
+		this.book.addSheet("second");
+		this.book.addSheet("third");
+		this.book.deleteSheet(INITIAL_SHEET_NAME);
+		this.book.deleteSheet("second");
+		assertFalse(this.book.sheetExists("second"));
+		assertTrue(this.book.sheetExists("third"));
+		this.book.deleteSheet("third");
+		assertEquals(0, this.book.getSheets().size());
+
+		// すべて消したあとでも、シートを足して使える
+		Sheet sheet = this.book.addSheet("again");
+		sheet.addCell("a").setNumberValue(1);
+		sheet.addCell("b").setFormula("a+1");
+		assertEquals(new BigDecimal(2), this.book.getCell("again!b").getValue().asNumber());
+	}
+
+	/**
 	 * {@link com.nissy_ki_chi.picosheet.Book#getSheet(java.lang.String)} のためのテスト・メソッド。
 	 */
 	public void testSheet() {

@@ -19,7 +19,6 @@
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
 | 5 | 不具合 | `TextLoader` の `begincell`～`endcell` の中に空行やコメント行があると例外になる（2026-12-06 に再確認） | `begincell` の直後に空行を入れる → `IllegalStateException: No match found` | `io/TextLoader.CellCreator.process` |
-| 44 | 不具合 | 最初のシート（「今のシート」）を消すと、そのあと別のシートを消すときに例外になる（2026-12-13 にソースを読んで見つけた。動かしてはいない） | `addSheet("a")`・`addSheet("b")` のあと `deleteSheet("a")`・`deleteSheet("b")` → `NullPointerException`（`getCurrentSheet()` が `null`） | `Book.deleteSheet` |
 
 ### 結果が間違っている、または書いた式が通らないもの
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
@@ -50,6 +49,7 @@
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- 最初のシートを消すと、そのあと別のシートを消すときに `NullPointerException` になる不具合（旧 #44。`Book.deleteSheet` で、デフォルトシートを名前ではなく同じオブジェクトかどうかで比べるようにした。`BookTest.testDeleteFirstSheetThenAnother`）
 - 数値を `String` で渡す必要があり、`setValue(String)` だけが型を推測していた問題（旧 #37。DESIGN.md 3.17）。`setNumberValue` は `BigDecimal`・`long`・`double` を受け取り、`String` 版はなくした。`setStringValue` は `setTextValue` にした。`setValue(String)` は `TRUE`・`FALSE` も論理値として読む
 - `Group.addCell(String)` が、グループのあるシートではなくデフォルトシート（最初のシート）からセルを探す不具合（旧 #29。グループのシートから探すようにした。`GroupTest.testAddCellByNameOnSecondSheet`）
 - `module-info.java` を作り、公開の2つのパッケージ（`com.nissy_ki_chi.picosheet`、`...io`）だけを `exports` した（旧 #43。DESIGN.md 3.16）。モジュールパスでは `internal` が使えないことを確かめた。マニフェストの `Automatic-Module-Name` は消した

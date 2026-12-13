@@ -269,9 +269,10 @@ public class Book {
 	public void deleteSheet(String sheetName) {
 		// シートを削除する
 		if (this._sheets.containsKey((sheetName))) {
-			this._sheets.remove(sheetName);
-			if (_resolver.getCurrentSheet().getName().equals(sheetName)) {
-				// 削除したシートがデフォルトシートだった場合、デフォルトシートをnullにする
+			Sheet deleted = this._sheets.remove(sheetName);
+			// 削除したシートがデフォルトシートだった場合、デフォルトシートをnullにする。
+			// デフォルトシートを前に消していると null なので、同じオブジェクトかどうかで比べる(#44)
+			if (_resolver.getCurrentSheet() == deleted) {
 				_resolver.setCurrentSheet(null);
 			}
 		} else {
