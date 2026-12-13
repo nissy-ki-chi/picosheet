@@ -143,13 +143,14 @@ public class Group implements CellGroupReference {
 	}
 
 	/**
-	 * セル名を指定してグループにセルを追加します。
-	 * @param cellName 追加するセル名
+	 * セル名を指定してグループにセルを追加します。<br>
+	 * セルは、このグループのあるシートから探します。
+	 * @param cellName 追加するセル名。このシートの名前を付けた「シート名!セル名」の形でもよい
 	 * @throws ReferenceNotFoundException セル名が見つからなかった場合
+	 * @throws IllegalArgumentException 別のシートの名前を付けた場合
 	 */
 	public Group addCell(String cellName) throws ReferenceNotFoundException {
-		Resolver resolver = _sheet.getBook().getResolver();
-		addCell(resolver.getCell(cellName));
+		addCell(_sheet.getCell(cellName));
 		return this;
 	}
 

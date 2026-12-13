@@ -310,7 +310,7 @@ s.addCell("eastTotal").setFormula("SUM(east@)");
 
 - `recalcDisable()` の間に式を入れたセルは、値が空のまま `getStatus()` が `REQUIRE_CALCULATION` になります。`recalcEnable()` を呼ぶまで値を読まないでください。
 - `t.getCell(0, 0)` のように0を渡すと例外になります。
-- **`Group.addCell(String)` は、セル名をデフォルトシート（最初に追加したシート）から探します**（#29）。2つ目以降のシートでグループを作るときは、`g.addCell(sheet.getCell("x"))` のように `Cell` を渡してください。
+- `Group.addCell(String)` は、グループのあるシートからセルを探します。別のシートのセルはグループに入れられません（`IllegalArgumentException`）。
 - テーブルの `addRow()` は、呼んでも `getRowSize()` が増えず、追加したはずの行のセルも使えません（#7）。テーブルは最初に必要な大きさで作ってください。
 - 循環参照は、実際に計算で読んだ参照で判断します。`IF` の使わない側を通る循環は、循環になりません（Excel と同じ）。
 

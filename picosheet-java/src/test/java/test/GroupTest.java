@@ -69,6 +69,39 @@ public class GroupTest extends TestCase {
 
 	}
 
+	/**
+	 * 2つ目のシートのグループに、セル名でセルを足せる（#29）。
+	 * 最初のシートに同じ名前のセルがあっても、グループのシートのセルを足す。
+	 */
+	public void testAddCellByNameOnSecondSheet() {
+		sheet.addCell("y").setNumberValue("1");
+		Sheet other = book.addSheet("other");
+		Cell y = other.addCell("y").setNumberValue("10");
+		other.addCell("z").setNumberValue("20");
+
+		Group group = other.addGroup("g@").addCell("y").addCell("other!z");
+		assertTrue(group.getCells().contains(y));
+		assertEquals(2, group.getCells().size());
+
+		Cell sum = other.addCell("sum").setFormula("SUM(g@)");
+		assertEquals(new BigDecimal(30), sum.getValue().asNumber());
+
+		// 別のシートの名前を付けたセルは足せない
+		try {
+			group.addCell("mySheet!y");
+			fail();
+		} catch (IllegalArgumentException e) {
+			// 期待どおり
+		}
+		// グループのシートにないセルは見つからない
+		try {
+			group.addCell("targetCell");
+			fail();
+		} catch (ReferenceNotFoundException e) {
+			// 期待どおり
+		}
+	}
+
 	public void testGroupsInGroup(){
 		Cell c1 = sheet.addCell("cell1").setNumberValue("123");
 		Cell c2 = sheet.addCell("cell2").setNumberValue("456");
