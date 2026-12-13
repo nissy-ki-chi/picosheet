@@ -714,6 +714,31 @@ module com.nissy_ki_chi.picosheet {
 - 本体を使う小さなモジュールを別に作り、モジュールパスでは公開のパッケージが使えること（`Book.getCell`、`XMLWriter.write` の `Document`）と、`internal` のクラスを書くとコンパイルの誤りになることを確かめた。
 - クラスパスに置いた場合は、今までどおり `internal` も見える。これはモジュールの仕組みの限界で、パッケージの名前（`internal`）で内部であることを示す（3.15）。
 
+### 3.17 セルに値を入れるメソッド（2026-12-13、#37）
+セルに値を入れるメソッドは、Java の型をそのまま受け取り、型ごとに名前を分けます。文字列から型を推測する機能は `Cell` に残し、最小限にします。
+
+**決めたこと**
+- 数値は `setNumberValue(BigDecimal)`、`setNumberValue(long)`、`setNumberValue(double)` で受け取る。`setNumberValue(String)` はなくす。
+  - `double` は `BigDecimal.valueOf(double)` で変換する（`0.1` は `0.1` になる。`new BigDecimal(0.1)` のような2進数の誤差をそのまま持った値にはしない）。`NaN` と無限大は `IllegalArgumentException`。
+  - `int` は `long` 版、`float` は `double` 版が呼ばれる（Java のオーバーロードの決まり）。
+  - 入れた値は、今と同じくシートの `MathContext` で丸める（#23 は別に扱う）。
+- メソッドの名前は、型ごとに分けたまま（`setNumberValue`、`setTextValue`、`setBooleanValue`、`setDateValue`、`setDateTimeValue`、`setFormula`、`setEmptyValue`）。`setValue` という1つの名前にまとめない。
+- `setStringValue` は `setTextValue` に名前を変える。値の型 `Value.Text` に合わせる。
+- 文字列から型を推測する機能は `Cell` に残す。推測の決まりは今のもの（`=` で始まれば式、数値として読めれば数値、ISO 8601 の決まった形（3.12）なら日時、それ以外は文字列）を最小限とし、これより複雑にしない。
+- もっと複雑な推測や、地域の形を考えた読み取り（4.7）が要るようになったら、`io` パッケージに別の仕掛けとして作る。
+
+**理由**
+- Excel では、セルへの入力はすべて文字列で、表計算ソフトが型を推測する。Java の型を受け取るメソッドは、それより明示的に値を入れられる。型ごとに名前を分けておくと、どの型の値を入れたかがコードから読み取れ、明示的に書きたい人の助けになる。
+- `double` を渡す人は、自分のプログラムが持つ `double` の値をそのまま渡したいと考えている。`double` を使っている時点で、2進数の誤差は承知している。`BigDecimal.valueOf` は、`Double.toString` と同じ一番短い10進数の形にするので、利用者が見ている値と同じになる。
+- `setValue(BigDecimal)`・`setValue(long)` のように1つの名前にまとめると、短く書けるが、`setValue(String)` の意味（推測する）と混ざり、`setValue(null)` もどれが呼ばれるか決まらない。
+- 推測の機能を `io` に移す案（`io.CellInput.apply(cell, "1200")` のような形）もあったが、使うたびにクラスを書く必要があり、使いにくい。役割の上では書式（4.7）と一緒にするのがきれいだが、それは必要になってから作る。
+
+**注意**
+- `setNumberValue(String)` を消すので、`setNumberValue("1200")` と書いているテストと `XMLReader`（型が `NUM` のとき）は書き直す。文字列から読む所は `new BigDecimal(...)` を使うか、推測の機能を使う。
+- 推測の機能のメソッドの名前は、今の `setValue(String)` のままにする（2026-12-13 に決定）。
+- `setValue(String)` は `TRUE`・`FALSE` を真偽値として読む（2026-12-13 に決定）。大文字と小文字は区別しない（式の中の真偽値と同じ）。
+  - **理由**：Excel は入力された `TRUE`・`FALSE` を真偽値にする（1.2）。`setValue(String)` にも、数値と式以外の入力も受け付けられるようにする、という TODO が前から書いてある。
+
 ---
 
 ## 4. 未決定事項
@@ -741,3 +766,6 @@ module com.nissy_ki_chi.picosheet {
 - 地域の形（`DD-MM-YYYY` など）で入力を読むことも、書式の機能が受け持つ。どの形で読むかは、利用者がはっきり指定する。
 - 未決定：書式を持つ場所（セルか、出力のときに渡すか）、書式の書き方。
 - 関係：#41
+
+### 4.8 文字列から型を推測するメソッド
+（2026-12-13 に決定。3.17 に移した）

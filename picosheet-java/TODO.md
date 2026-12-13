@@ -19,13 +19,13 @@
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
 | 5 | 不具合 | `TextLoader` の `begincell`～`endcell` の中に空行やコメント行があると例外になる（2026-12-06 に再確認） | `begincell` の直後に空行を入れる → `IllegalStateException: No match found` | `io/TextLoader.CellCreator.process` |
+| 44 | 不具合 | 最初のシート（「今のシート」）を消すと、そのあと別のシートを消すときに例外になる（2026-12-13 にソースを読んで見つけた。動かしてはいない） | `addSheet("a")`・`addSheet("b")` のあと `deleteSheet("a")`・`deleteSheet("b")` → `NullPointerException`（`getCurrentSheet()` が `null`） | `Book.deleteSheet` |
 
 ### 結果が間違っている、または書いた式が通らないもの
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
 | 7 | 不具合 | `addRow()` を呼んでも `getRowSize()` が増えず、追加した行のセルも使えない（2026-12-06 に再確認） | 3行のテーブル `t#` で `addRow()` → `getRowSize()` が3のまま。`getResolver().getCell("t#R4C1")` → `ReferenceNotFoundException` | `Table.addRow`、`RowsChunk` |
 | 18 | 仕様 | `^` の指数が整数でないときは `double` に変換して計算するので、`BigDecimal` の精度が失われる（2026-12-06 に再確認。指数が整数なら `BigDecimal` のまま計算する） | `2^0.5` → `1.414213562373095`（`MathContext` が34桁でも16桁） | `Evaluator.power` |
-| 29 | 不具合 | `Group.addCell(String)` が、グループのあるシートではなくデフォルトシート（最初のシート）からセルを探す（2026-12-06 に再確認） | 2つ目のシート `other` で `other.addGroup("g@").addCell("y")` → `ReferenceNotFoundException: cellname y is not found` | `Group.addCell(String)`（`Resolver.getCell` にシート名を渡していない） |
 | 42 | 不具合 | `XMLReaderTest_input2.xml` を `XMLReader.read` で読むと、テーブルを作るところで例外になる（どのテストも読んでいなかったので気づかなかった。2026-12-06 に見つけた。原因は未調査） | `new XMLReader().read(new FileInputStream("src/test/resources/XMLReaderTest_input2.xml"))` → `IllegalArgumentException: indexは0以上でなければなりません。` | `XMLReader.createTable`、`Table.getCell`、`RowsChunk.getRowByIndex` |
 
 ### 作りの問題・足りない機能
@@ -43,14 +43,15 @@
 
 | # | 種類 | 内容 | 方針の案 | 関係する箇所 | 関係する項目 |
 |---|---|---|---|---|---|
-| 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper` | |
+| 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper`（シート名のないセル名を、`Resolver` の「今のシート」から探している。2026-12-13：#31 まで対応しない） | |
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | |
-| 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode` | |
-| 37 | 設計 | 数値を `String` で渡す必要がある（`setNumberValue("1200")`）。`setValue(String)` は文字列から型を推測する（日付の書式をいくつも試す） | `BigDecimal`、`long`、`LocalDate` などを受け取るメソッドにする。文字列からの推測は、読み込み用の機能として分ける | `Cell.setValue`、`Cell.setNumberValue` | #23 |
+| 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する。2026-12-13：今は変えない。この方針が大事になる場面（`Cell` を `HashSet` に入れたまま名前を変える所など）が出てきたら、もう一度検討する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode`、`Group.equals`（`hashCode` を上書きしていない） | |
+| 37 | 設計 | 数値を `String` で渡す必要がある（`setNumberValue("1200")`）。`setValue(String)` は文字列から型を推測する（日付の書式をいくつも試す） | 2026-12-13 に決定（DESIGN.md 3.17）：`setNumberValue(BigDecimal)`・`(long)`・`(double)` にし、`String` 版はなくす。`setStringValue` は `setTextValue` にする。文字列からの推測は `Cell` に最小限で残す。推測するメソッドは `setValue(String)` のままで、`TRUE`・`FALSE` も真偽値として読む。まだ作っていない | `Cell.setValue`、`Cell.setNumberValue`、`Cell.setStringValue` | #23 |
 | 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。今あるのは独自のテキスト形式（`TextLoader`）と XML だけ | モデル全体（セル・式・グループ・テーブル）を JSON で渡し、すべての値とエラーをまとめて JSON で返す | `io/` | #5、旧 #8 |
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- `Group.addCell(String)` が、グループのあるシートではなくデフォルトシート（最初のシート）からセルを探す不具合（旧 #29。グループのシートから探すようにした。`GroupTest.testAddCellByNameOnSecondSheet`）
 - `module-info.java` を作り、公開の2つのパッケージ（`com.nissy_ki_chi.picosheet`、`...io`）だけを `exports` した（旧 #43。DESIGN.md 3.16）。モジュールパスでは `internal` が使えないことを確かめた。マニフェストの `Automatic-Module-Name` は消した
 - 公開するパッケージと内部のパッケージを分けた（旧 #30、旧 #38、旧 #22。DESIGN.md 3.15）。`core` を `com.nissy_ki_chi.picosheet`（公開）と `...internal`（式の解析と計算）に分け、`util` を `...io` にした。`Resolver`・`Calculator`・`Row`・`RowsChunk` は公開のパッケージの中でパッケージプライベートにし、`Book.getResolver()` もパッケージの中だけにした（代わりに `Book.getCell("シート名!セル名")`）。jar のマニフェストに `Automatic-Module-Name` を書いた。`module-info` は旧 #43 で作った
   - 試作のクラス（`HogeShell`、`HogeCacheShell`）と作りかけのラッパー（`Elastic*`）を、テストと一緒に消した（旧 #38、旧 #22）
