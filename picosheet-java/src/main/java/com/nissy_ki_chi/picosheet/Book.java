@@ -51,7 +51,11 @@ public class Book {
 	/**
 	 * このブックの関数の一覧(DESIGN.md 2.6、#34)
 	 */
-	private final FunctionRegistry _functions = FunctionRegistry.withBuiltins();
+	private final FunctionRegistry _functions;
+	/**
+	 * ラベル
+	 */
+	private String _label = "";
 
 
 	/**
@@ -65,7 +69,9 @@ public class Book {
 
 
 	@SuppressWarnings("unused")
-	private Book() {}
+	private Book() {
+		this._functions = null;
+	}
 
 	/**
 	 * ブック名を指定してブックを作成します
@@ -73,11 +79,22 @@ public class Book {
 	 * @throws IllegalArgumentException ブック名が正しくない場合
 	 */
 	public Book(String bookName) throws IllegalArgumentException {
+		this(bookName, FunctionRegistry.withBuiltins());
+	}
+
+	/**
+	 * ブック名と、使える関数を指定してブックを作成します。
+	 * @param bookName ブック名
+	 * @param functions 関数の一覧。写して使うので、あとから変えてもこのブックには影響しません
+	 * @throws IllegalArgumentException ブック名が正しくない場合
+	 */
+	public Book(String bookName, FunctionRegistry functions) throws IllegalArgumentException {
 
 		// ブック名のチェック
 		validateBookName(bookName);
 
 		this._name = bookName;
+		this._functions = functions.copy();
 		this._calculator = new Calculator(this);
 		this._resolver = new Resolver(this);
 	}
@@ -100,6 +117,24 @@ public class Book {
 		// ブック名のチェック
 		validateBookName(bookName);
 		this._name = bookName;
+	}
+
+	/**
+	 * このブックのラベルを返します。
+	 * @return ラベル。付けていなければ空の文字列
+	 */
+	public String getLabel() {
+		return _label;
+	}
+
+	/**
+	 * このブックにラベルを付けます。ラベルは説明のための文字列で、計算には使いません。
+	 * @param label ラベル
+	 * @return このオブジェクトへの参照
+	 */
+	public Book setLabel(String label) {
+		this._label = Objects.requireNonNull(label, "Label cannot be null");
+		return this;
 	}
 
 	/**

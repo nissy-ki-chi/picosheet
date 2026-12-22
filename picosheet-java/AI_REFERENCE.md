@@ -270,7 +270,7 @@ cell.setDateTimeValue(LocalDateTime.of(2026, 5, 10, 3, 14));  // ミリ秒より
 cell.setValue("2026-05-10 03:14");                            // 文字列から読む
 ```
 
-`setValue(String)`（と `TextLoader`・`XMLReader`）が日時として読むのは、**ISO 8601 の次の形だけ**です。省略した部分は月初・0時・0分・0秒で補います。
+`setValue(String)`（と `XMLReader`、式の `DATE "..."`・`DATETIME "..."`）が日時として読むのは、**ISO 8601 の次の形だけ**です。省略した部分は月初・0時・0分・0秒で補います。
 
 - `2026-05`、`2026-05-10`
 - `2026-05-10T03`、`2026-05-10T03:14`、`2026-05-10T03:14:04`、`2026-05-10T03:14:04.5`（秒の小数は1〜3桁）
@@ -319,36 +319,50 @@ s.addCell("eastTotal").setFormula("SUM(east@)");
 
 ---
 
-## 9. テキストファイルから読み込む（`io.TextLoader`）
+## 9. テキストで定義する（`io.TextReader`）
+
+シート・セル・式は、テキストで定義して読み込むのが基本です。ファイルにするときは UTF-8 で、拡張子は `.psheet` にします。
 
 ```
-# 「#」で始まる行はコメント。空行とコメント行はどこに書いてもよい
-beginbook name=quote
-beginsheet name=main
-begincell
-price=1200
-qty=3
-total==price*qty
-endcell
-begintable name=sales# rowsize=2 colsize=2
-R1C1=1
-R2C1==sales#R1C1*2
-endtable
-endsheet
-endbook
+# 見積もりの計算（# から行の終わりまではコメント）
+book quote                                  # 省略できる（ブック名は Book1 になる）
+sheet main [precision = 10, rounding = HALF_UP]
+
+  price    = 1200              [label = "単価"]
+  qty      = 3
+  memo     = "1行目の ""注意"""
+  due      = DATE "2026-12-13"
+  discount =                                # 空のセル
+  total    = price * qty
+           - discount                       # 行頭が演算子なので、前の行の続き
+
+  items@   = price, total                   # グループ
+  rates#   =                                # テーブル（2行2列）
+    | 0.08 | "食品"   |
+    | 0.10 | "その他" |
+    [label = "税率"]
+
+sheet sub
+  x = main!total * main!rates#R1C1
 ```
 
 ```java
-import com.nissy_ki_chi.picosheet.io.TextLoader;
+import com.nissy_ki_chi.picosheet.io.TextReader;
 
-Book book = new TextLoader().load(new BufferedReader(new FileReader(path)));
-Cell total = book.getCell("main!total");   // ブックからは「シート名!セル名」で取り出す
+Book book = new TextReader().read(text);                        // 文字列か Reader を渡す
+Book book2 = new TextReader(functions).read(text);              // 自分の関数も使うとき（FunctionRegistry を渡す）
+book.getCell("main!qty").setNumberValue(5);                     // 入力を変えると再計算される
+Value total = book.getCell("main!total").getValue();            // 「シート名!セル名」で取り出す
 ```
 
-- セルは1行に1つ、`名前=値` の形で書きます。`値` の先頭が `=` なら式になるので、**式の行は `名前==式` になります**。値は `setValue(String)` と同じ決まりで読みます（数値・`TRUE`/`FALSE`・7章の形の日時、それ以外は文字列）。
-- テーブルの中のセルは、テーブル名を付けずに `R1C1=...` と書きます（番号は1から）。
-- `begincell`～`endcell` と `begintable`～`endtable` の中の空行とコメント行（`#` で始まる行）は読み飛ばします。行頭の空白は無視しますが、値の後ろの空白は値の一部になります。`名前=値` の形でない行があると `PicosheetException` になります。
-- シートを2つ以上書くと、セルとテーブルはそれぞれのシートに入ります。式の中の、シート名を付けない参照は、同じシートのセルを指します。
+- **値と式**：`=` の右がリテラル1つ（数値・`"文字列"`・`TRUE`/`FALSE`・`DATE "..."`・`DATETIME "..."`）か `-5` のような数値なら値、それ以外は式です。式の前にもう1つ `=` は書きません。文字列は必ず `"` で囲みます。
+- **行の接続**：行頭が二項演算子・`,`・`|`・`[` の行と、括弧が閉じていない間の行は、前の行の続きです。それ以外は新しい文です。字下げは自由です。**行末の演算子では続きません。**
+- **書く順番は自由**です。あとで定義するセルも参照できます。同じ名前を2回定義すると誤りです。
+- `sheet` の見出しより前に書いたセルは、`Sheet1` に入ります。左辺にシート名は付けられません（`s2!x = 1` は誤り）。
+- **テーブル**は1行を `| 値か式 | ... |` と書きます。列の数はそろえます。`rates#R1C1 = 0.05` と書くと、そのセルだけを置き換えます。
+- **グループ**には、同じシートのセルだけを書けます。
+- **属性**は文の最後に `[名前 = 値, ...]` で書きます。`label`（文字列。テーブルの中のセルには付けられない）、`sheet` の `precision`（有効桁数。0 は無制限）と `rounding`（`RoundingMode` の名前）、`book` の `uses`（使う関数の名前。`"TAX, DISCOUNT"`。登録されていなければ誤り）があります。
+- **誤り**は `TextReadException` になります。`getProblems()` で、見つかった誤りを行・桁（1始まり）・説明としてすべて得られます。形式の誤りがなければ、ない名前の参照と登録されていない関数もまとめて報告します。`new TextReader().keepFormulaErrors(true)` なら、式の誤りは例外にせずエラー値としてセルに残します。0除算や循環参照は読み込みの誤りではなく、エラー値になります。
 - ほかに、XML形式で保存・読み込みする `io.XMLWriter` / `io.XMLReader` もあります。
 
 ---

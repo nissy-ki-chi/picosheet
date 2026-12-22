@@ -64,6 +64,15 @@ public final class FunctionTable {
 	}
 
 	/**
+	 * 同じ関数を登録した、別の一覧を作ります。
+	 */
+	public FunctionTable copy() {
+		FunctionTable table = new FunctionTable();
+		table._functions.putAll(_functions);
+		return table;
+	}
+
+	/**
 	 * 関数を登録します。同じ名前の関数があれば置き換えます。
 	 */
 	public void register(String name, FunctionSpec spec, SheetFunction function) {

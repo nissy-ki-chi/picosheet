@@ -22,6 +22,7 @@ package com.nissy_ki_chi.picosheet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,6 +48,10 @@ public class Table implements CellGroupReference {
 	 * テーブル名
 	 */
 	private String _name;
+	/**
+	 * ラベル
+	 */
+	private String _label = "";
 
 	/**
 	 * このテーブルを持っているSheetオブジェクトへの参照
@@ -315,6 +320,24 @@ public class Table implements CellGroupReference {
 	 */
 	public String getName() {
 		return _name;
+	}
+
+	/**
+	 * このテーブルのラベルを返します。
+	 * @return ラベル。付けていなければ空の文字列
+	 */
+	public String getLabel() {
+		return _label;
+	}
+
+	/**
+	 * このテーブルにラベルを付けます。ラベルは説明のための文字列で、計算には使いません。
+	 * @param label ラベル
+	 * @return このオブジェクトへの参照
+	 */
+	public Table setLabel(String label) {
+		this._label = Objects.requireNonNull(label, "Label cannot be null");
+		return this;
 	}
 
 	/**

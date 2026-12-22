@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -55,6 +56,10 @@ public class Sheet implements Comparable<Sheet> {
 	 * シート名
 	 */
 	private String _name;
+	/**
+	 * ラベル
+	 */
+	private String _label = "";
 	/**
 	 * このシートの計算精度
 	 */
@@ -121,6 +126,24 @@ public class Sheet implements Comparable<Sheet> {
 	 */
 	public String getName() {
 		return _name;
+	}
+
+	/**
+	 * このシートのラベルを返します。
+	 * @return ラベル。付けていなければ空の文字列
+	 */
+	public String getLabel() {
+		return _label;
+	}
+
+	/**
+	 * このシートにラベルを付けます。ラベルは説明のための文字列で、計算には使いません。
+	 * @param label ラベル
+	 * @return このオブジェクトへの参照
+	 */
+	public Sheet setLabel(String label) {
+		this._label = Objects.requireNonNull(label, "Label cannot be null");
+		return this;
 	}
 
 	/**
@@ -344,7 +367,7 @@ public class Sheet implements Comparable<Sheet> {
 	/**
 	 * このシートのセルを、テーブルの中のセルも含めて返します。
 	 */
-	private List<Cell> allCells() {
+	List<Cell> allCells() {
 		List<Cell> cells = new ArrayList<Cell>(this._cells.values());
 		for (Table table : this._tables.values()) {
 			cells.addAll(table.getCells());

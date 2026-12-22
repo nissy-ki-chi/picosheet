@@ -118,7 +118,8 @@ class Calculator {
 		// 全シートのすべてのセルを計算対象にする
 		List<Cell> recalcCells = new ArrayList<Cell>();
 		for (Sheet sheet: this._book.getSheets()) {
-			for (Cell cell: sheet.getCells()) {
+			// テーブルの中のセルも含める
+			for (Cell cell: sheet.allCells()) {
 				// 解析できなかった式のセルは対象外
 				if (isCalculable(cell)) {
 					cell.setStatus(Cell.CellStatus.REQUIRE_CALCULATION);
@@ -474,20 +475,16 @@ class Calculator {
 
 		/**
 		 * 参照しているセルを探します。見つからなければ null を返します。<br>
-		 * テーブルの中のセルの式では、セルのアドレス(A1 など)はそのテーブルのセルを指します。
+		 * シート名の付いていない名前は、計算しているセルのシートから探します。
+		 * テーブルの中のセルの式では、セルのアドレス(R1C1 など)はそのテーブルのセルを指します。
 		 */
 		private Cell findCell(String name) {
 			Table defaultTable = (_cell instanceof TableCell tableCell) ? tableCell.getTable() : null;
-			String referenceCellName;
-			if (defaultTable == null &&
-					!Cell.isValidFullyQualifiedCellName(name) &&
-					!Table.isValidFullyQualifiedTableNameWithAddress(name)) {
-				referenceCellName = _cell.getSheet().getName() + "!" + name;
-			} else {
-				referenceCellName = name;
-			}
 			try {
-				return _book.getResolver().getCell(referenceCellName, defaultTable);
+				if (defaultTable != null && Table.isValidAddressName(name)) {
+					return defaultTable.getCell(name);
+				}
+				return _book.getResolver().getCell(qualify(name));
 			} catch (ReferenceNotFoundException | IllegalArgumentException e) {
 				// テーブルの行番号・列番号が0のときは IllegalArgumentException になる(TODO #1)
 				return null;

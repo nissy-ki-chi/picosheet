@@ -29,6 +29,7 @@
 ### 作りの問題・足りない機能
 | # | 種類 | 内容 | 関係する箇所 |
 |---|---|---|---|
+| 45 | 仕様 | 別のシートのセルをグループに入れられない。テキスト形式では書けると決めた（DESIGN.md 5.4）が、今は誤りにしている | `Group.addCell`、`TextReader` |
 | 20 | 機能 | `ROUND`、`MAX`、`MIN`、`COUNT`、`VLOOKUP` などの関数がない | `BuiltinFunctions` |
 | 23 | 仕様 | 桁の大きい数を `getValueString()` で取り出すと、指数表記になる。`&` で文字列にしたとき（1.2 の「数値を文字列にしたとき」）と形が違う（2026-12-06 に再確認） | `setNumberValue(new BigDecimal("1234567890123456789"))` → `"1.234567890123457E+18"`（桁も16桁に丸められている）。`10^20` → `"1.000000000000000E+20"`（`10^20&""` は `"100000000000000000000"`） | `Cell.getValueString`、`Cell.setNumberValue` |
 | 28 | 仕様 | `Sheet.getCells()` と `getCellNames()` にテーブルの中のセルが含まれない。シートの全セルを調べるには、テーブルを別に回す必要がある | `Sheet`、`Table` |
@@ -43,11 +44,15 @@
 |---|---|---|---|---|---|
 | 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper`（シート名のないセル名を、`Resolver` の「今のシート」から探している。2026-12-13：#31 まで対応しない） | |
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | |
-| 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する。2026-12-13：今は変えない。この方針が大事になる場面（`Cell` を `HashSet` に入れたまま名前を変える所など）が出てきたら、もう一度検討する | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode`、`Group.equals`（`hashCode` を上書きしていない） | |
-| 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。今あるのは独自のテキスト形式（`TextLoader`）と XML だけ | 定義はテキスト形式（`TextLoader` を作り直す）で読み込み、すべての値とエラーをまとめて JSON で返す（2026-12-13 に方針を決めた。DESIGN.md 5 章） | `io/` | 旧 #5、旧 #8 |
+| 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する。2026-12-13：今は変えない。この方針が大事になる場面（`Cell` を `HashSet` に入れたまま名前を変える所など）が出てきたら、もう一度検討する。**2026-12-23：計算の結果が間違う例が見つかった**（`Calculator` が `Cell` を `HashSet` に入れるので、名前のハッシュ値が同じで中身も同じセルの片方が再計算されない）：`Aa` と `BB` にどちらも式 `x` を入れて `x` を変える → `BB` が古い値のまま | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode`、`Group.equals`（`hashCode` を上書きしていない） | |
+| 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。定義をテキスト形式で読み込む `TextReader` は 2026-12-23 に作った（DESIGN.md 5.11） | 残り：JSON での出力（5.9）、入力値だけの読み込み（5.10）、書き出しの `TextWriter`（5.8） | `io/` | 旧 #5、旧 #8 |
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- テーブルの中の式が間違った値になる不具合3つ（2026-12-23。DESIGN.md 5.11）
+  - 最初のシートでないとき、シート名のない参照が最初のシートのセルを読む（`TableTest.testFormulaInTableOnSecondSheet`）
+  - `R1C1` とだけ書いた参照先を変えても再計算されない（`TableTest.testRecalcByAddressInSameTable`）
+  - `recalcEnable()` で計算されない（`TableTest.testRecalcEnableCalculatesTableCells`）
 - `TextLoader` の `begincell`～`endcell`（と `begintable`～`endtable`）の中に空行やコメント行があると `IllegalStateException` になる不具合（旧 #5。読み飛ばすようにした。`名前=値` の形でない行は `PicosheetException` にした。`TextLoaderTest.testBlankAndCommentLinesInCellsAndTables`、`testInvalidCellLine`）
 - 最初のシートを消すと、そのあと別のシートを消すときに `NullPointerException` になる不具合（旧 #44。`Book.deleteSheet` で、デフォルトシートを名前ではなく同じオブジェクトかどうかで比べるようにした。`BookTest.testDeleteFirstSheetThenAnother`）
 - 数値を `String` で渡す必要があり、`setValue(String)` だけが型を推測していた問題（旧 #37。DESIGN.md 3.17）。`setNumberValue` は `BigDecimal`・`long`・`double` を受け取り、`String` 版はなくした。`setStringValue` は `setTextValue` にした。`setValue(String)` は `TRUE`・`FALSE` も論理値として読む

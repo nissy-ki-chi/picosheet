@@ -248,13 +248,26 @@ class Resolver {
 	}
 
 	/**
+	 * 式の中に書かれた名前が指すセルの、完全修飾名を返します。<br>
+	 * テーブルの中のセルの式では、セルのアドレス(R1C1 など)はそのテーブルのセルを指します。
+	 * @param referenceCell 式を持つセル
+	 * @param name 式の中に書かれた名前
+	 */
+	private String getReferenceName(Cell referenceCell, String name) {
+		if (referenceCell instanceof TableCell tableCell && Table.isValidAddressName(name)) {
+			return tableCell.getTable().getFullyQualifiedName() + name;
+		}
+		return getFullyQualifiedName(referenceCell.getSheet(), name);
+	}
+
+	/**
 	 * このセルが他のセルを参照していることを登録します
 	 * @param referenceCell 他のセルを参照しているセルオブジェクト
 	 * @param referencesCellName 参照先のセル名
 	 */
 	void registReferences(Cell referenceCell, String referencesCellName) {
 
-		String fqn = getFullyQualifiedName(referenceCell.getSheet(), referencesCellName);
+		String fqn = getReferenceName(referenceCell, referencesCellName);
 		if (! _references.containsKey(fqn)) {
 			_references.put(fqn, new HashSet<Cell>());
 		}
@@ -268,7 +281,7 @@ class Resolver {
 	 */
 	void removeReferences(Cell referenceCell, String referencesCellName) {
 
-		String fqn = getFullyQualifiedName(referenceCell.getSheet(), referencesCellName);
+		String fqn = getReferenceName(referenceCell, referencesCellName);
 		if (_references.containsKey(fqn)) {
 			_references.get(fqn).remove(referenceCell);
 			//このセルを参照しているセルが1つも無くなった場合、_referencesから削除する

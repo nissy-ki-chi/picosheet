@@ -20,6 +20,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -40,6 +41,10 @@ public class Group implements CellGroupReference {
 	 * グループ名
 	 */
 	private String _name;
+	/**
+	 * ラベル
+	 */
+	private String _label = "";
 
 	/**
 	 * このグループに属するセル
@@ -94,6 +99,24 @@ public class Group implements CellGroupReference {
 	 */
 	public String getName() {
 		return _name;
+	}
+
+	/**
+	 * このグループのラベルを返します。
+	 * @return ラベル。付けていなければ空の文字列
+	 */
+	public String getLabel() {
+		return _label;
+	}
+
+	/**
+	 * このグループにラベルを付けます。ラベルは説明のための文字列で、計算には使いません。
+	 * @param label ラベル
+	 * @return このオブジェクトへの参照
+	 */
+	public Group setLabel(String label) {
+		this._label = Objects.requireNonNull(label, "Label cannot be null");
+		return this;
 	}
 
 	/**

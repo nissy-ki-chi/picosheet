@@ -704,4 +704,45 @@ public class TableTest extends TestCase {
 				(t1r1c1.getValue() instanceof Value.Error) &&
 				(t1r1c1.getValue().asErrorKind() == ErrorKind.CIRCULAR_REFERENCE));
 	}
+
+	/**
+	 * 最初のシートでなくても、テーブルの中の式は、シート名のない参照を自分のシートから探すこと
+	 */
+	public void testFormulaInTableOnSecondSheet() {
+		Book book = new Book("b");
+		Sheet s1 = book.addSheet("s1");
+		Sheet s2 = book.addSheet("s2");
+		s1.addCell("x").setNumberValue(1);
+		s2.addCell("x").setNumberValue(10);
+		s2.addTable("t#", 1, 1);
+		s2.getCell("t#R1C1").setFormula("x*2");
+		assertEquals("20", s2.getCell("t#R1C1").getValueString());
+	}
+
+	/**
+	 * テーブルの中の式で R1C1 と書いた参照先を変えると、再計算すること
+	 */
+	public void testRecalcByAddressInSameTable() {
+		Book book = new Book("b");
+		Sheet s = book.addSheet("s");
+		s.addTable("t#", 1, 2);
+		s.getCell("t#R1C1").setNumberValue(5);
+		s.getCell("t#R1C2").setFormula("R1C1+1");
+		s.getCell("t#R1C1").setNumberValue(7);
+		assertEquals("8", s.getCell("t#R1C2").getValueString());
+	}
+
+	/**
+	 * 再計算を有効にしたとき、テーブルの中の式も計算すること
+	 */
+	public void testRecalcEnableCalculatesTableCells() {
+		Book book = new Book("b");
+		Sheet s = book.addSheet("s");
+		s.addTable("t#", 1, 1);
+		book.recalcDisable();
+		s.getCell("t#R1C1").setFormula("1+2");
+		book.recalcEnable();
+		assertEquals("3", s.getCell("t#R1C1").getValueString());
+	}
+
 }

@@ -251,4 +251,20 @@ public class BookTest extends TestCase {
 	}
 
 
+
+	/**
+	 * Book.getCell は完全な名前だけを受け付けること。
+	 */
+	public void testGetCellNeedsSheetName() {
+		Book b = new Book("b");
+		b.addSheet("s1").addCell("x").setNumberValue(1);
+		assertEquals("1", b.getCell("s1!x").getValueString());
+		try {
+			b.getCell("x");
+			fail();
+		} catch (IllegalArgumentException e) {
+			// 期待どおり
+		}
+	}
+
 }

@@ -83,6 +83,13 @@ public final class FunctionRegistry {
 	}
 
 	/**
+	 * 同じ関数を登録した、別の一覧を作ります。どちらかを変えても、もう一方は変わりません。
+	 */
+	public FunctionRegistry copy() {
+		return new FunctionRegistry(_table.copy());
+	}
+
+	/**
 	 * 中身の一覧を返します。計算する側(<code>Calculator</code>)が <code>Evaluator</code> に渡すために使います。
 	 */
 	FunctionTable table() {
