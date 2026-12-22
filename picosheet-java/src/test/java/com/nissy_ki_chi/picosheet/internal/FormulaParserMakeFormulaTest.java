@@ -113,6 +113,16 @@ public class FormulaParserMakeFormulaTest extends TestCase {
 	}
 
 	/**
+	 * 余分な文字列や日時のリテラルがあると、書き方に近い形を説明に入れること
+	 */
+	public void testInvalidLiteralMessage() {
+		assertEquals("Unexpected '\"a\"\"b\"' at position 2",
+				((Formula.Invalid) FormulaParser.makeFormula("1 \"a\"\"b\"")).message());
+		assertEquals("Unexpected 'DATETIME \"2026-12-13T00:00:00.000\"' at position 2",
+				((Formula.Invalid) FormulaParser.makeFormula("1 DATE \"2026-12-13\"")).message());
+	}
+
+	/**
 	 * null は受け付けないこと
 	 */
 	public void testNull() {

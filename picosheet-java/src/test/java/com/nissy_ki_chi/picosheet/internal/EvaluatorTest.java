@@ -102,6 +102,17 @@ public class EvaluatorTest extends TestCase {
 	}
 
 	/**
+	 * 日時のリテラルを計算と比較に使えること
+	 */
+	public void testDateTimeLiteral() {
+		assertText("2027-01-12T00:00:00.000", "DATE \"2026-12-13\"+30&\"\"");
+		assertNumber("1.5", "DATETIME \"2026-12-14T12:00\"-DATE \"2026-12-13\"");
+		assertBool(true, "DATE \"2026-12-13\">=DATE \"2026-04-01\"");
+		assertBool(true, "DATE \"2026-12-13\"=DATETIME \"2026-12-13T00:00\"");
+		assertText("a\"b", "\"a\"\"\"&\"b\"");
+	}
+
+	/**
 	 * リテラルはそのままの値になること
 	 */
 	public void testLiteral() {

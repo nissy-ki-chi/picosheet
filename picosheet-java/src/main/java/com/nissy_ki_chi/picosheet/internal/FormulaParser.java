@@ -17,9 +17,11 @@
 package com.nissy_ki_chi.picosheet.internal;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -42,7 +44,15 @@ public final class FormulaParser {
 	private static final String SPACE_PATTERN = "\\s+";
 	private static final String NUMERIC_PATTERN = "(([0-9]+\\.[0-9]*)|(\\.[0-9]+)|([0-9]+))";
 	private static final String TRUE_FALSE_PATTERN = "true|false";
-	private static final String STRING_PATTERN = "\"[^\"]*\"";
+	/**
+	 * 文字列のリテラル。中の "" は " 1文字を表す(DESIGN.md 5.7)。<br>
+	 * 長い文字列でもスタックを使い切らず、閉じていない文字列を途中で切って読まないように、後戻りしない量指定子(*+)を使う。
+	 */
+	private static final String STRING_PATTERN = "\"[^\"]*+(?:\"\"[^\"]*+)*+\"";
+	/**
+	 * 日時のリテラル。DATE か DATETIME のすぐ後ろに文字列を書いたもの(DESIGN.md 5.7)
+	 */
+	private static final String DATETIME_PATTERN = "(?i:DATETIME|DATE)\\s*+" + STRING_PATTERN;
 	private static final String FUNCTION_NAME_PATTERN = "[a-zA-Z][a-zA-Z0-9_]*\\(";
 	private static final String ARITHMETIC_OPERATOR_PATTERN = "\\+|-|\\*|/|\\^";
 	private static final String PARENTHESIS_PATTERN = "\\(|\\)";
@@ -57,6 +67,7 @@ public final class FormulaParser {
 	private static Pattern _numericPattern = Pattern.compile(NUMERIC_PATTERN);
 	private static Pattern _truefalsePattern = Pattern.compile(TRUE_FALSE_PATTERN, Pattern.CASE_INSENSITIVE);
 	private static Pattern _stringPattern = Pattern.compile(STRING_PATTERN);
+	private static Pattern _dateTimePattern = Pattern.compile(DATETIME_PATTERN);
 	private static Pattern _functionPattern = Pattern.compile(FUNCTION_NAME_PATTERN);
 
 	/**
@@ -66,6 +77,7 @@ public final class FormulaParser {
 	private static final Pattern _tokenizePattern = Pattern.compile(SPACE_PATTERN + "|" +
 														NUMERIC_PATTERN + "|" +
 														STRING_PATTERN + "|" +
+														DATETIME_PATTERN + "|" +
 														COMPARISON_OPERATOR_PATTERN + "|" +
 														ARITHMETIC_OPERATOR_PATTERN + "|" +
 														"%" + "|" +
@@ -120,11 +132,12 @@ public final class FormulaParser {
 	 * <li>関数名の直後の左括弧は、関数名とは別の Token にする。</li>
 	 * <li>数値は丸めない。丸めは計算するときに行う。</li>
 	 * <li>パーセント(%)を記号として扱う。</li>
+	 * <li>日時のリテラル(DATE "2026-12-13" など)は、全体を1つの Token にする。</li>
 	 * </ul>
 	 * 字句の並びとして正しいか(括弧の対応など)は確かめません。空白は捨てます。
 	 * @param formula 式の文字列(先頭の = は含まない)
 	 * @return 字句の並び
-	 * @throws FormulaException 字句として読めない文字がある場合。getPosition() でその位置を得られる
+	 * @throws FormulaException 字句として読めない文字がある場合や、日時のリテラルの中身が日時として読めない場合。getPosition() でその位置を得られる
 	 */
 	static List<Token> tokenize(String formula) throws FormulaException {
 		List<Token> tokens = new ArrayList<>();
@@ -155,8 +168,9 @@ public final class FormulaParser {
 	 * @param chunk 切り出した字句の文字列
 	 * @param position 元の式の中の位置
 	 * @return Token。空白の場合は null
+	 * @throws FormulaException 日時のリテラルの中身が、日時として読めない場合
 	 */
-	private static Token toToken(String chunk, int position) {
+	private static Token toToken(String chunk, int position) throws FormulaException {
 		Token.Operator.Symbol symbol = _symbols.get(chunk);
 		if (symbol != null) {
 			return new Token.Operator(symbol, position);
@@ -168,7 +182,10 @@ public final class FormulaParser {
 			return new Token.Literal(new Value.Numeric(new BigDecimal(chunk)), position);
 		}
 		if (_stringPattern.matcher(chunk).matches()) {
-			return new Token.Literal(new Value.Text(chunk.substring(1, chunk.length() - 1)), position);
+			return new Token.Literal(new Value.Text(unquote(chunk)), position);
+		}
+		if (_dateTimePattern.matcher(chunk).matches()) {
+			return new Token.Literal(toDateTime(chunk, position), position);
 		}
 		// 真偽値は、名前として切り出した文字列の全体が true か false の場合だけ(大文字と小文字は区別しない)
 		if (_truefalsePattern.matcher(chunk).matches()) {
@@ -190,6 +207,33 @@ public final class FormulaParser {
 		}
 		// _tokenizePattern に一致した文字列は、上のどれかに当てはまる
 		throw new AssertionError("Unknown token: " + chunk);
+	}
+
+	/**
+	 * 文字列のリテラルから、前後の " を除き、中の "" を " に戻します。
+	 */
+	private static String unquote(String literal) {
+		return literal.substring(1, literal.length() - 1).replace("\"\"", "\"");
+	}
+
+	/**
+	 * 日時のリテラルを値にします。<br>
+	 * DATETIME は DateTimes.parse() で読める形をすべて受け付けます。DATE は日付だけの形を受け付け、時刻が書いてあれば誤りにします。
+	 * @param chunk 日時のリテラルの全体(DATE "2026-12-13" など)
+	 * @param position 元の式の中の位置
+	 */
+	private static Value.DateTime toDateTime(String chunk, int position) throws FormulaException {
+		int quote = chunk.indexOf('"');
+		String keyword = chunk.substring(0, quote).strip().toUpperCase(Locale.ROOT);
+		String text = unquote(chunk.substring(quote));
+		LocalDateTime dateTime = DateTimes.parse(text).orElseThrow(() -> new FormulaException(
+				"Invalid " + keyword + " literal '" + text + "' at position " + position, position));
+		// 日付だけの形は、長くても YYYY-MM-DD の10文字
+		if (keyword.equals("DATE") && text.length() > "YYYY-MM-DD".length()) {
+			throw new FormulaException("DATE literal '" + text + "' at position " + position
+					+ " cannot have a time; use DATETIME", position);
+		}
+		return new Value.DateTime(dateTime);
 	}
 
 	/**
@@ -460,11 +504,11 @@ public final class FormulaParser {
 				case Token.TableReference table -> table.tableReference();
 				case Token.Literal literal -> switch (literal.value()) {
 					case Value.Numeric numeric -> numeric.value().toPlainString();
-					case Value.Text text -> "\"" + text.value() + "\"";
+					case Value.Text text -> "\"" + text.value().replace("\"", "\"\"") + "\"";
 					case Value.Bool bool -> bool.value().toString().toUpperCase();
 					case Value.Empty empty -> "";
-					// 式の中に日時やエラー値は書けないので、字句が持つことはない
-					case Value.DateTime dateTime -> throw new AssertionError("Token cannot hold a date-time: " + dateTime);
+					case Value.DateTime dateTime -> "DATETIME \"" + DateTimes.format(dateTime.value()) + "\"";
+					// 式の中にエラー値は書けないので、字句が持つことはない
 					case Value.Error error -> throw new AssertionError("Token cannot hold an error: " + error);
 				};
 			};

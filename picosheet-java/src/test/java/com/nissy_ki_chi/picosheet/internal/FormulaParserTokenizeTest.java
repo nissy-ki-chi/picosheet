@@ -17,6 +17,7 @@
 package com.nissy_ki_chi.picosheet.internal;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import com.nissy_ki_chi.picosheet.internal.Token.Operator.Symbol;
@@ -41,6 +42,10 @@ public class FormulaParserTokenizeTest extends TestCase {
 
 	private static Token text(String text, int position) {
 		return new Token.Literal(new Value.Text(text), position);
+	}
+
+	private static Token dateTime(LocalDateTime dateTime, int position) {
+		return new Token.Literal(new Value.DateTime(dateTime), position);
 	}
 
 	private static Token bool(boolean b, int position) {
@@ -129,6 +134,65 @@ public class FormulaParserTokenizeTest extends TestCase {
 	public void testText() throws FormulaException {
 		assertEquals(List.of(text("a b", 0)), tokenize("\"a b\""));
 		assertEquals(List.of(text("", 0), op(Symbol.CONCATENATE, 2), text("x", 3)), tokenize("\"\"&\"x\""));
+	}
+
+	/**
+	 * 文字列の中の "" は " 1文字になること
+	 */
+	public void testQuoteInText() throws FormulaException {
+		assertEquals(List.of(text("1行目の \"注意\" です", 0)), tokenize("\"1行目の \"\"注意\"\" です\""));
+		assertEquals(List.of(text("\"", 0)), tokenize("\"\"\"\""));
+		assertEquals(List.of(text("a\"", 0), op(Symbol.CONCATENATE, 5), text("\"b", 6)), tokenize("\"a\"\"\"&\"\"\"b\""));
+		// 空白をはさめば、2つの文字列
+		assertEquals(List.of(text("a", 0), text("b", 4)), tokenize("\"a\" \"b\""));
+		// 閉じていない文字列
+		assertInvalid("\"abc\"\"", 0);
+		assertInvalid("\"\"\"", 0);
+	}
+
+	/**
+	 * 長い文字列でもスタックを使い切らないこと
+	 */
+	public void testLongText() throws FormulaException {
+		assertEquals(List.of(text("a\"".repeat(100_000), 0)), tokenize("\"" + "a\"\"".repeat(100_000) + "\""));
+	}
+
+	/**
+	 * 日時のリテラルは、全体で1つの字句になること
+	 */
+	public void testDateTime() throws FormulaException {
+		LocalDateTime date = LocalDateTime.of(2026, 12, 13, 0, 0);
+		assertEquals(List.of(dateTime(date, 0)), tokenize("DATE \"2026-12-13\""));
+		assertEquals(List.of(dateTime(date, 0)), tokenize("date\"2026-12-13\""));
+		assertEquals(List.of(dateTime(LocalDateTime.of(2026, 12, 1, 0, 0), 0)), tokenize("DATE \"2026-12\""));
+		assertEquals(List.of(dateTime(date.withHour(9), 0)), tokenize("DATETIME \"2026-12-13T09:00:00\""));
+		assertEquals(List.of(dateTime(date.withHour(9), 0)), tokenize("DateTime \"2026-12-13 09:00\""));
+		assertEquals(List.of(dateTime(date, 0)), tokenize("DATETIME \"2026-12-13\""));
+		assertEquals(List.of(num("1", 0), op(Symbol.PLUS, 1), dateTime(date, 2), op(Symbol.MINUS, 19), num("2", 20)),
+				tokenize("1+DATE \"2026-12-13\"-2"));
+	}
+
+	/**
+	 * 日時として読めないリテラルと、時刻の付いた DATE は誤りになること
+	 */
+	public void testInvalidDateTime() {
+		assertInvalid("1+DATE \"2026-02-30\"", 2);
+		assertInvalid("DATE \"2026/12/13\"", 0);
+		assertInvalid("DATE \"\"", 0);
+		assertInvalid("DATE \"2026-12-13T09:00\"", 0);
+		assertInvalid("DATE \"2026-12-13T00:00:00\"", 0);
+		assertInvalid("DATETIME \"2026-12-13T24:00\"", 0);
+	}
+
+	/**
+	 * 後ろが文字列でなければ、DATE と DATETIME はふつうの名前になること
+	 */
+	public void testDateAsName() throws FormulaException {
+		assertEquals(List.of(ref("DATE", 0), op(Symbol.PLUS, 5), num("1", 7)), tokenize("DATE + 1"));
+		assertEquals(List.of(ref("DATETIME", 0)), tokenize("DATETIME"));
+		assertEquals(List.of(func("DATE", 0), op(Symbol.LEFT_PARENTHESIS, 4), num("2026", 5), op(Symbol.RIGHT_PARENTHESIS, 9)),
+				tokenize("DATE(2026)"));
+		assertEquals(List.of(ref("update", 0), text("2026-12-13", 7)), tokenize("update \"2026-12-13\""));
 	}
 
 	/**
