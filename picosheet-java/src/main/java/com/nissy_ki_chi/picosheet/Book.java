@@ -19,6 +19,7 @@ package com.nissy_ki_chi.picosheet;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -167,6 +168,23 @@ public class Book {
 			throw new IllegalArgumentException("Cell name must be fully qualified (sheet!cell): " + fullyQualifiedCellName);
 		}
 		return getSheet(fullyQualifiedCellName.substring(0, separator)).getCell(fullyQualifiedCellName.substring(separator + 1));
+	}
+
+	/**
+	 * すでにあるセルに値をまとめて入れ、入れたセルに依存するセルを1回だけ再計算します(DESIGN.md 3.19)。<br>
+	 * セルは完全な名前(<code>main!price</code>、<code>main!rates#R2C1</code>)で指定します。<br>
+	 * 値には、整数・<code>BigInteger</code>・<code>BigDecimal</code>・<code>double</code>・<code>float</code>・<code>String</code>・
+	 * <code>Boolean</code>・<code>LocalDate</code>・<code>LocalDateTime</code>・<code>Value</code> を渡せます。文字列から型は推測しません。
+	 * <code>null</code> か <code>Value.Empty</code> を渡すと空にします(<code>Map.of</code> は <code>null</code> を受け付けません)。<br>
+	 * ないセル、式の入ったセル、使えない値などの誤りが1つでもあれば、何も変えずに、すべての誤りを持つ例外を投げます。<br>
+	 * 再計算を止めている間(<code>recalcDisable()</code>)は、値を入れるだけで計算しません。
+	 * @param values セルの名前と、入れる値
+	 * @return このオブジェクトへの参照
+	 * @throws InvalidValuesException 誤りがある場合
+	 */
+	public Book setValues(Map<String, ?> values) {
+		ValueSetter.setValues(this, values);
+		return this;
 	}
 
 	/**

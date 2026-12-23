@@ -293,7 +293,21 @@ cell.setValue("2026-05-10 03:14");                            // 文字列から
 
 ---
 
-## 8. まとめて値を入れる（テーブル・グループ・再計算の停止）
+## 8. まとめて値を入れる（`setValues`・テーブル・グループ・再計算の停止）
+
+すでにあるセルの**入力値を入れ替える**ときは `setValues` を使います。全部入れてから、依存するセルだけを1回で再計算します。
+
+```java
+book.setValues(Map.of("main!price", 1200, "main!qty", 3, "main!rates#R2C1", 0.12));   // Book では「シート名!セル名」だけ
+book.getSheet("main").setValues(Map.of("price", 1200, "qty", 3));                      // Sheet ではシート名を付けない
+```
+
+- 渡せる値は、整数・`BigInteger`・`BigDecimal`・`double`・`float`・`String`・`Boolean`・`LocalDate`・`LocalDateTime`・`Value` です。**文字列から型を推測しません**（`"1200"` は文字列のまま）。
+- 空にするには `new Value.Empty()` か `null` を渡します。`Map.of` に `null` は渡せません（`HashMap` なら渡せます）。
+- ないセル、式の入ったセル、使えない値などの誤りが1つでもあれば、**何も変えずに** `InvalidValuesException` を投げます。`getProblems()` で、すべての誤りの名前と理由を得られます。
+- 新しいセルや式は入れられません。
+
+テーブルに式も含めて大量に入れるときは、再計算を止めます。
 
 ```java
 Table t = s.addTable("sales#", rowCount, 3);    // 作った時点で sales#R1C1 などのセルができている
@@ -351,7 +365,7 @@ import com.nissy_ki_chi.picosheet.io.TextReader;
 
 Book book = new TextReader().read(text);                        // 文字列か Reader を渡す
 Book book2 = new TextReader(functions).read(text);              // 自分の関数も使うとき（FunctionRegistry を渡す）
-book.getCell("main!qty").setNumberValue(5);                     // 入力を変えると再計算される
+book.getCell("main!qty").setNumberValue(5);                     // 入力を変えると再計算される（複数なら setValues。8章）
 Value total = book.getCell("main!total").getValue();            // 「シート名!セル名」で取り出す
 ```
 

@@ -592,6 +592,22 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
+	 * 式を持たないセルに、確かめ終わった値を入れます。再計算はしません(DESIGN.md 3.19)。
+	 * @param value 入れる値。エラー以外
+	 */
+	void putValue(Value value) {
+		this._cellType = switch (value) {
+			case Value.Empty empty -> CellType.EMPTY;
+			case Value.Numeric numeric -> CellType.NUMBER;
+			case Value.Text text -> CellType.STRING;
+			case Value.Bool bool -> CellType.BOOLEAN;
+			case Value.DateTime dateTime -> CellType.DATE;
+			case Value.Error error -> throw new AssertionError("Not a value to set: " + error);
+		};
+		this._value = value;
+	}
+
+	/**
 	 * このセルにすでに式が格納されていて、その中に参照(グループ参照も含む)が含まれている場合はリゾルバからセル参照を削除します。<br>
 	 */
 	private void removeReferenceFromResolver() {
