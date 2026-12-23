@@ -644,31 +644,4 @@ public abstract class Cell implements Comparable<Cell> {
 		return (this.getFullyQualifiedName().compareTo(o.getFullyQualifiedName()));
 	}
 
-	/* (非 Javadoc)
-	 * @see java.lang.Object#equals(java.lang.Object)
-	 */
-	@Override
-	public boolean equals(Object obj) {
-		if (obj instanceof Cell) {
-			Cell c = (Cell)obj;
-			if (this.getCellType() == c.getCellType()) {
-				if (this.getCellType() == CellType.FORMULA) {
-					return this._formula.source().equals(c._formula.source());
-				} else {
-					if (this.getValueString().equals(c.getValueString())) {
-						return true;
-					}
-				}
-			}
-		}
-		return false;
-	}
-
-	/* (非 Javadoc)
-	 * @see java.lang.Object#hashCode()
-	 */
-	@Override
-	public int hashCode() {
-		return this.getFullyQualifiedName().hashCode();
-	}
 }

@@ -194,13 +194,7 @@ public class Book {
 	 * @return 存在する場合true、そうでない場合false
 	 */
 	public boolean sheetExists(Sheet sheet) {
-		// Sheet#equalsは内容が同じである異なるオブジェクトに対しtrueを返すため、equalsは使わない
-		for (Sheet s: this._sheets.values()) {
-			if (s == sheet) {
-				return true;
-			}
-		}
-		return false;
+		return this._sheets.containsValue(sheet);
 	}
 	
 	/**

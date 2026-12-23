@@ -295,21 +295,4 @@ public class Group implements CellGroupReference {
 		calcurator.calc(referencingCells);
 	}
 
-	/* (非 Javadoc)
-	 * @see java.lang.Object#equals(java.lang.Object)
-	 */
-	@Override
-	public boolean equals(Object obj) {
-		// Groupクラスのインスタンスで、保持するセル名がすべて同じ場合trueを返す
-		if (obj instanceof Group) {
-			Group g = (Group) obj;
-			Set<String> myCells = _cells.keySet();
-			Set<String> gCells = g._cells.keySet();
-			if (myCells.equals(gCells)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
 }

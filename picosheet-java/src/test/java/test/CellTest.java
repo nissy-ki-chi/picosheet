@@ -405,25 +405,18 @@ public class CellTest extends TestCase {
 		}
 	}
 
+	/**
+	 * 中身が同じでも、別のセルとは等しくないこと。名前を変えてもハッシュ値が変わらないこと(#36)
+	 */
 	public void testEquals() {
-		Cell c1 = sheet.addCell("compareCell1");
-		Cell c2 = sheet.addCell("compareCell2");
-		assertEquals(true, c1.equals(c1));
-		assertEquals(true, c1.equals(c2));
-		assertEquals(true, c2.equals(c1));
+		Cell c1 = sheet.addCell("compareCell1").setNumberValue(1);
+		Cell c2 = sheet.addCell("compareCell2").setNumberValue(1);
+		assertTrue(c1.equals(c1));
+		assertFalse(c1.equals(c2));
 
-		c1.setNumberValue(1);
-		c2.setNumberValue(1);
-		assertEquals(true, c1.equals(c1));
-		assertEquals(true, c1.equals(c2));
-		assertEquals(true, c2.equals(c1));
-
-		c1.setNumberValue(123);
-		c2.setNumberValue(456);
-		assertEquals(true, c1.equals(c1));
-		assertEquals(false, c1.equals(c2));
-		assertEquals(false, c2.equals(c1));
-
+		int hash = c1.hashCode();
+		sheet.renameCell("compareCell1", "renamedCell");
+		assertEquals(hash, c1.hashCode());
 	}
 
 	public void testCompare() {

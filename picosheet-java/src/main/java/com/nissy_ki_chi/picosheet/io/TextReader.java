@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -579,8 +578,7 @@ public class TextReader {
 		 * @return セルに入れるもの
 		 */
 		private Map<Cell, Content> createAll(Book book) {
-			// Cell.equals は中身で比べるので(TODO #36)、同じオブジェクトかどうかで区別する
-			Map<Cell, Content> contents = new IdentityHashMap<>();
+			Map<Cell, Content> contents = new LinkedHashMap<>();
 			for (SheetDefinition definition : _sheets.values()) {
 				Sheet sheet = book.addSheet(definition._name).setLabel(definition._label);
 				sheet.setMathContext(definition._mathContext);

@@ -20,6 +20,7 @@ import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -210,13 +211,7 @@ public class Sheet implements Comparable<Sheet> {
 	 * @return 存在する場合true、そうでない場合false
 	 */
 	public boolean cellExists(Cell cell) {
-		// Cell#equalsは内容が同じである異なるオブジェクトに対しtrueを返すため、equalsは使わない
-		for (Cell c: this._cells.values()) {
-			if (c == cell) {
-				return true;
-			}
-		}
-		return false;
+		return this._cells.containsValue(cell);
 	}
 
 	/**
@@ -300,7 +295,7 @@ public class Sheet implements Comparable<Sheet> {
 	 * @return シートが保持しているすべてのセルへの参照
 	 */
 	public Set<Cell> getCells() {
-		return new HashSet<Cell>(_cells.values());
+		return new LinkedHashSet<Cell>(_cells.values());
 	}
 
 	/**
@@ -480,13 +475,7 @@ public class Sheet implements Comparable<Sheet> {
 	 * @return 存在する場合true、そうでない場合false
 	 */
 	public boolean groupExists(Group group) {
-		// Group#equalsは内容が同じである異なるオブジェクトに対しtrueを返すため、equalsは使わない
-		for (Group g: this._groups.values()) {
-			if (g == group) {
-				return true;
-			}
-		}
-		return false;
+		return this._groups.containsValue(group);
 	}
 
 	/**
@@ -538,7 +527,7 @@ public class Sheet implements Comparable<Sheet> {
 	 */
 	public Set<Group> getGroups() {
 
-		return new HashSet<Group>(_groups.values());
+		return new LinkedHashSet<Group>(_groups.values());
 
 	}
 
@@ -586,13 +575,7 @@ public class Sheet implements Comparable<Sheet> {
 	 * @return 存在する場合true、そうでない場合false
 	 */
 	public boolean tableExists(Table table) {
-		// Table#equalsは内容が同じである異なるオブジェクトに対しtrueを返すため、equalsは使わない
-		for (Table t: this._tables.values()) {
-			if (t == table) {
-				return true;
-			}
-		}
-		return false;
+		return this._tables.containsValue(table);
 	}
 
 	/**
@@ -646,7 +629,7 @@ public class Sheet implements Comparable<Sheet> {
 	 * @return シートが保持しているすべてのテーブルへの参照
 	 */
 	public Set<Table> getTables() {
-		return new HashSet<Table>(_tables.values());
+		return new LinkedHashSet<Table>(_tables.values());
 	}
 
 
@@ -721,66 +704,6 @@ public class Sheet implements Comparable<Sheet> {
 	 */
 	public int compareTo(Sheet o) {
 		return this.getName().compareTo(o.getName());
-	}
-
-	/* (非 Javadoc)
-	 * @see java.lang.Object#equals(java.lang.Object)
-	 */
-	@Override
-	public boolean equals(Object obj) {
-		if (obj instanceof Sheet) {
-			Sheet s = (Sheet)obj;
-			
-			// このシートのデフォルトMathContextオブジェクトが等価であること
-			if (! this.getMathContext().equals(s.getMathContext())) {
-				return false;
-			}
-			
-			// シート内のセル数が同じで、それぞれのシートに同名のセルがあり、同名セル同士が等価であること
-			if (this.getCells().size() != s.getCells().size()) {
-				return false;
-			}
-			for (Cell myCell: this.getCells()) {
-				if (s.cellExists(myCell.getName())) {
-					if (! myCell.equals(s.getCell(myCell.getName()))) {
-						return false;
-					}
-				} else {
-					return false;
-				}
-			}
-			// シート内のグループ数が同じで、それぞれのグループに属するセルが同じであること
-			if (this.getGroups().size() != s.getGroups().size()) {
-				return false;
-			}
-			for (Group myGroup: this.getGroups()) {
-				if (s.groupExists(myGroup.getName())) {
-					if (! myGroup.equals(s.getGroup(myGroup.getName()))) {
-						return false;
-					}
-				}
-			}
-			// シート内のテーブル数が同じで、それぞれのテーブルに属するセルが同じであること
-			if (this.getTables().size() != s.getTables().size()) {
-				return false;
-			}
-			for (Table myTable: this.getTables()) {
-				if (s.tableExists(myTable.getName())) {
-					if (! myTable.equals(s.getTable(myTable.getName()))) {
-						return false;
-					}
-				}
-			}
-		}
-		return true;
-	}
-
-	/* (非 Javadoc)
-	 * @see java.lang.Object#hashCode()
-	 */
-	@Override
-	public int hashCode() {
-		return this.getName().hashCode();
 	}
 
 	/* (非 Javadoc)

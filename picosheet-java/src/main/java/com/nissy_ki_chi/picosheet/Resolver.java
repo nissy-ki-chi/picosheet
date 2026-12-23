@@ -21,7 +21,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -43,7 +43,8 @@ class Resolver {
 	private Sheet _currentSheet;
 
 	/**
-	 * あるセルまたはグループを参照しているほかのセルの集合を保持するMap
+	 * あるセルまたはグループを参照しているほかのセルの集合を保持するMap。<br>
+	 * 計算の順番と循環参照の説明が実行のたびに変わらないように、集合は追加した順を保つものにする
 	 */
 	private Map<String, Set<Cell>> _references;
 
@@ -269,7 +270,7 @@ class Resolver {
 
 		String fqn = getReferenceName(referenceCell, referencesCellName);
 		if (! _references.containsKey(fqn)) {
-			_references.put(fqn, new HashSet<Cell>());
+			_references.put(fqn, new LinkedHashSet<Cell>());
 		}
 		_references.get(fqn).add(referenceCell);
 	}
@@ -298,7 +299,7 @@ class Resolver {
 	 * @return 調査対象のセルを直接・間接に参照しているセル
 	 */
 	Set<Cell> getReferencingCells(Cell referenceCell) {
-		Set<Cell> referencingCells = new HashSet<Cell>();
+		Set<Cell> referencingCells = new LinkedHashSet<Cell>();
 		Deque<Cell> queue = new ArrayDeque<Cell>();
 		queue.add(referenceCell);
 		while (!queue.isEmpty()) {
@@ -330,7 +331,7 @@ class Resolver {
 	 */
 	Set<Cell> getReferencingCells(Group referenceGroup) {
 
-		Set<Cell> returnCell = new HashSet<Cell>();
+		Set<Cell> returnCell = new LinkedHashSet<Cell>();
 		String groupFqn = referenceGroup.getFullyQualifiedName();
 		if (_references.containsKey(groupFqn)) {
 			returnCell.addAll(_references.get(groupFqn));
@@ -407,7 +408,7 @@ class Resolver {
 	 */
 	Set<Cell> getReferencingCells(Table referenceTable) {
 
-		Set<Cell> returnCell = new HashSet<Cell>();
+		Set<Cell> returnCell = new LinkedHashSet<Cell>();
 		String tableFql = referenceTable.getFullyQualifiedName();
 		if (_references.containsKey(tableFql)) {
 			returnCell.addAll(_references.get(tableFql));

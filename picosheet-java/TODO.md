@@ -22,6 +22,7 @@
 ### 結果が間違っている、または書いた式が通らないもの
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
+| 46 | 不具合 | セルを空にしても、そのセルを参照しているセルが再計算されない。`setValue("")` では、セルのタイプも前のまま残る（2026-12-23 に見つけた） | `x`=5、`y`=`x+1` → `x.setEmptyValue()` → `y` が 6 のまま（正しくは 1）。`x.setValue("")` → `x.getCellType()` が `NUMBER` のまま | `Cell.setEmptyValue`、`Cell.setValue(String)` |
 | 7 | 不具合 | `addRow()` を呼んでも `getRowSize()` が増えず、追加した行のセルも使えない（2026-12-06 に再確認） | 3行のテーブル `t#` で `addRow()` → `getRowSize()` が3のまま。`getResolver().getCell("t#R4C1")` → `ReferenceNotFoundException` | `Table.addRow`、`RowsChunk` |
 | 18 | 仕様 | `^` の指数が整数でないときは `double` に変換して計算するので、`BigDecimal` の精度が失われる（2026-12-06 に再確認。指数が整数なら `BigDecimal` のまま計算する） | `2^0.5` → `1.414213562373095`（`MathContext` が34桁でも16桁） | `Evaluator.power` |
 | 42 | 不具合 | `XMLReaderTest_input2.xml` を `XMLReader.read` で読むと、テーブルを作るところで例外になる（どのテストも読んでいなかったので気づかなかった。2026-12-06 に見つけた。原因は未調査） | `new XMLReader().read(new FileInputStream("src/test/resources/XMLReaderTest_input2.xml"))` → `IllegalArgumentException: indexは0以上でなければなりません。` | `XMLReader.createTable`、`Table.getCell`、`RowsChunk.getRowByIndex` |
@@ -44,11 +45,11 @@
 |---|---|---|---|---|---|
 | 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper`（シート名のないセル名を、`Resolver` の「今のシート」から探している。2026-12-13：#31 まで対応しない） | |
 | 32 | 設計 | 値を1つ入れるたびにすぐ再計算する。計算を止める手段は、ブック全体のフラグ（`recalcDisable`）しかない | まとめて値を入れてから1回だけ計算するAPI（バッチ）を用意する | `Calculator.calc`、`Book.recalcEnable`/`recalcDisable` | |
-| 36 | 設計 | `Cell.equals` は中身で比べるのに、`hashCode` は名前から作っている（Java の約束に反する）。`Sheet.equals` は、`Sheet` 以外のオブジェクトと比べても `true` を返す | セルやシートは「同じオブジェクトかどうか」で比べる（`equals` を上書きしない）。中身を比べるメソッドが必要なら、別の名前で用意する。2026-12-13：今は変えない。この方針が大事になる場面（`Cell` を `HashSet` に入れたまま名前を変える所など）が出てきたら、もう一度検討する。**2026-12-23：計算の結果が間違う例が見つかった**（`Calculator` が `Cell` を `HashSet` に入れるので、名前のハッシュ値が同じで中身も同じセルの片方が再計算されない）：`Aa` と `BB` にどちらも式 `x` を入れて `x` を変える → `BB` が古い値のまま | `Cell.equals`/`hashCode`、`Sheet.equals`/`hashCode`、`Group.equals`（`hashCode` を上書きしていない） | |
 | 39 | 機能 | AIエージェントが計算の道具として使うための入出力がない。定義をテキスト形式で読み込む `TextReader` は 2026-12-23 に作った（DESIGN.md 5.11） | 残り：JSON での出力（5.9）、入力値だけの読み込み（5.10）、書き出しの `TextWriter`（5.8） | `io/` | 旧 #5、旧 #8 |
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- セルやシートを中身で比べていた問題（旧 #36、2026-12-23）。`Cell`・`Sheet`・`Group` の `equals`/`hashCode` の上書きをなくし、同じオブジェクトかどうかで比べるようにした（DESIGN.md 3.18）。名前のハッシュ値が同じで中身も同じセル（`Aa` と `BB` など）の片方が再計算されない不具合も直った（`CalculatorTest.testCellsWithSameNameHash`）
 - テーブルの中の式が間違った値になる不具合3つ（2026-12-23。DESIGN.md 5.11）
   - 最初のシートでないとき、シート名のない参照が最初のシートのセルを読む（`TableTest.testFormulaInTableOnSecondSheet`）
   - `R1C1` とだけ書いた参照先を変えても再計算されない（`TableTest.testRecalcByAddressInSameTable`）

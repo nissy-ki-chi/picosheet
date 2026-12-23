@@ -153,4 +153,26 @@ public class CalculatorTest extends TestCase {
 		assertCircular(b1);
 		assertNumber(7, c3);
 	}
+
+	/**
+	 * 名前のハッシュ値が同じで(Aa と BB)、同じ式を持つセルも、どちらも再計算すること(#36)
+	 */
+	public void testCellsWithSameNameHash() {
+		assertEquals("Aa".hashCode(), "BB".hashCode());
+		Book book = new Book("b");
+		Sheet sheet = book.addSheet("s");
+		Cell x = sheet.addCell("x").setNumberValue(1);
+		Cell a = sheet.addCell("Aa").setFormula("x");
+		Cell b = sheet.addCell("BB").setFormula("x");
+		x.setNumberValue(2);
+		assertEquals("2", a.getValueString());
+		assertEquals("2", b.getValueString());
+		book.recalcDisable();
+		x.setNumberValue(3);
+		book.recalcEnable();
+		assertEquals("3", a.getValueString());
+		assertEquals("3", b.getValueString());
+		assertEquals(3, sheet.getCells().size());
+	}
+
 }

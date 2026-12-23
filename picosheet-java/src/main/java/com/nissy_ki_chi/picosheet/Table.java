@@ -711,29 +711,4 @@ public class Table implements CellGroupReference {
 		return cells;
 	}
 
-//	/* (非 Javadoc)
-//	 * @see java.lang.Object#equals(java.lang.Object)
-//	 */
-//	@Override
-//	public boolean equals(Object obj) {
-//		if (obj instanceof Table) {
-//			Table t = (Table) obj;
-//			if (this._colSize == t._colSize) {
-//				if (this._rows.size() == t._rows.size()) {
-//					// テーブル内のすべてのセルを比較 サイズが大きいととても効率が悪い
-//					for (int rowNum = 0; rowNum < this._rows.size(); rowNum++) {
-//						List<Cell> myRow = _rows.get(rowNum);
-//						List<Cell> tRow = t._rows.get(rowNum);
-//						for (int colNum = 0; colNum < myRow.size(); colNum++) {
-//							if (! myRow.get(colNum).equals(tRow.get(colNum))) {
-//								return false;
-//							}
-//						}
-//					}
-//					return true;
-//				}
-//			}
-//		}
-//		return false;
-//	}
 }

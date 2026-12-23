@@ -745,6 +745,12 @@ module com.nissy_ki_chi.picosheet {
 - `XMLReader` は、型が `NUM` のセルを `new BigDecimal(...)` で読み、型の付いていない値は `setValue(String)` で読む。
 - テストの `setNumberValue("1200")` は `setNumberValue(1200)` に、小数や桁の大きい値は `setNumberValue(new BigDecimal("..."))` に書き換えた。数値として読めない文字列（`1.2.`）のテストは、`setValue(String)` で文字列になることを確かめる形にした。
 
+### 3.18 セルやシートは、同じオブジェクトかどうかで比べる（2026-12-23、#36）
+`Cell`・`Sheet`・`Group` で上書きしていた `equals` と `hashCode` をなくす。中身を比べるメソッドは、必要になるまで作らない。
+- **理由**：`Cell` は中身で比べるのに、ハッシュ値は名前から作っていた。計算の処理は `Cell` を `HashSet` に入れるので、名前のハッシュ値が同じで中身も同じセルが1つにまとまり、片方が再計算されずに古い値のまま残っていた。値も名前も変わるオブジェクトは、集合に入れたまま変わりうるので、中身で比べるのに向かない。
+- **並びを決まったものにする**：`hashCode` が既定のものになると、`HashSet` の並びが実行のたびに変わる。循環参照の説明（`s!a -> s!b -> s!a`）などが変わらないように、`Resolver` の集合と、`Sheet.getCells()`・`getGroups()`・`getTables()` は `LinkedHashSet` にした。
+- 3.9 で決めた「セルの `equals` は式の文字列で比べる」は、この決定で取り消す。
+
 ---
 
 ## 4. 未決定事項
