@@ -295,7 +295,7 @@ public abstract class Cell implements Comparable<Cell> {
 	public Cell setValue(String value) {
 
 		if (value == null || value.equals("")) {
-			setValue(EMPTY_VALUE);
+			setEmptyValue();
 		} else if (isNumString(value)) {
 			setNumberValue(new BigDecimal(value));
 		} else if (isFormulaString(value)){
@@ -576,7 +576,18 @@ public abstract class Cell implements Comparable<Cell> {
 	public Cell setEmptyValue() {
 		// セルのタイプを空にセット
 		this._cellType = CellType.EMPTY;
-		setValue(EMPTY_VALUE);
+		// このセルが行っていたセル参照をすべて削除
+		removeReferenceFromResolver();
+
+		// 値をセット
+		this._value = EMPTY_VALUE;
+
+		// このセルを参照しているセルについて再計算が必要
+		getCalculator().calc(this);
+
+		// 計算式関連のメンバをクリア
+		this.clearForumlaMembers();
+
 		return this;
 	}
 

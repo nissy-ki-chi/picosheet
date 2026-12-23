@@ -22,7 +22,6 @@
 ### 結果が間違っている、または書いた式が通らないもの
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
-| 46 | 不具合 | セルを空にしても、そのセルを参照しているセルが再計算されない。`setValue("")` では、セルのタイプも前のまま残る（2026-12-23 に見つけた） | `x`=5、`y`=`x+1` → `x.setEmptyValue()` → `y` が 6 のまま（正しくは 1）。`x.setValue("")` → `x.getCellType()` が `NUMBER` のまま | `Cell.setEmptyValue`、`Cell.setValue(String)` |
 | 7 | 不具合 | `addRow()` を呼んでも `getRowSize()` が増えず、追加した行のセルも使えない（2026-12-06 に再確認） | 3行のテーブル `t#` で `addRow()` → `getRowSize()` が3のまま。`getResolver().getCell("t#R4C1")` → `ReferenceNotFoundException` | `Table.addRow`、`RowsChunk` |
 | 18 | 仕様 | `^` の指数が整数でないときは `double` に変換して計算するので、`BigDecimal` の精度が失われる（2026-12-06 に再確認。指数が整数なら `BigDecimal` のまま計算する） | `2^0.5` → `1.414213562373095`（`MathContext` が34桁でも16桁） | `Evaluator.power` |
 | 42 | 不具合 | `XMLReaderTest_input2.xml` を `XMLReader.read` で読むと、テーブルを作るところで例外になる（どのテストも読んでいなかったので気づかなかった。2026-12-06 に見つけた。原因は未調査） | `new XMLReader().read(new FileInputStream("src/test/resources/XMLReaderTest_input2.xml"))` → `IllegalArgumentException: indexは0以上でなければなりません。` | `XMLReader.createTable`、`Table.getCell`、`RowsChunk.getRowByIndex` |
@@ -49,6 +48,7 @@
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | #32 |
 
 ## 対応済み
+- セルを空にしても、そのセルを参照しているセルが再計算されない不具合（旧 #46、2026-12-23）。`setValue("")` でセルのタイプが残る不具合も直した（`CellTest.testEmptyValueRecalculates`、`testEmptyValueOnFormulaCell`）
 - セルやシートを中身で比べていた問題（旧 #36、2026-12-23）。`Cell`・`Sheet`・`Group` の `equals`/`hashCode` の上書きをなくし、同じオブジェクトかどうかで比べるようにした（DESIGN.md 3.18）。名前のハッシュ値が同じで中身も同じセル（`Aa` と `BB` など）の片方が再計算されない不具合も直った（`CalculatorTest.testCellsWithSameNameHash`）
 - テーブルの中の式が間違った値になる不具合3つ（2026-12-23。DESIGN.md 5.11）
   - 最初のシートでないとき、シート名のない参照が最初のシートのセルを読む（`TableTest.testFormulaInTableOnSecondSheet`）

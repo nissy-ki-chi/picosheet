@@ -406,6 +406,41 @@ public class CellTest extends TestCase {
 	}
 
 	/**
+	 * セルを空にすると、参照しているセルを再計算すること(#46)
+	 */
+	public void testEmptyValueRecalculates() {
+		Cell x = sheet.addCell("emptyX").setNumberValue(5);
+		Cell y = sheet.addCell("emptyY").setFormula("emptyX+1");
+		assertEquals("6", y.getValueString());
+		x.setEmptyValue();
+		assertEquals(Cell.CellType.EMPTY, x.getCellType());
+		assertEquals("1", y.getValueString());
+
+		for (String empty : new String[] { "", null }) {
+			x.setNumberValue(5);
+			x.setValue(empty);
+			assertEquals(Cell.CellType.EMPTY, x.getCellType());
+			assertTrue(x.getValue() instanceof Value.Empty);
+			assertEquals("1", y.getValueString());
+		}
+	}
+
+	/**
+	 * 式のセルを空にすると、前の参照先を変えても空のままであること(#46)
+	 */
+	public void testEmptyValueOnFormulaCell() {
+		Cell x = sheet.addCell("emptyX").setNumberValue(5);
+		Cell y = sheet.addCell("emptyY").setFormula("emptyX+1");
+		Cell z = sheet.addCell("emptyZ").setFormula("emptyY+10");
+		y.setEmptyValue();
+		assertNull(y.getFormula());
+		assertEquals("10", z.getValueString());
+		x.setNumberValue(7);
+		assertTrue(y.getValue() instanceof Value.Empty);
+		assertEquals("10", z.getValueString());
+	}
+
+	/**
 	 * 中身が同じでも、別のセルとは等しくないこと。名前を変えてもハッシュ値が変わらないこと(#36)
 	 */
 	public void testEquals() {
