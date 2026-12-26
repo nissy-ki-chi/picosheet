@@ -377,7 +377,33 @@ Value total = book.getCell("main!total").getValue();            // 「シート�
 - **グループ**には、同じシートのセルだけを書けます。
 - **属性**は文の最後に `[名前 = 値, ...]` で書きます。`label`（文字列。テーブルの中のセルには付けられない）、`sheet` の `precision`（有効桁数。0 は無制限）と `rounding`（`RoundingMode` の名前）、`book` の `uses`（使う関数の名前。`"TAX, DISCOUNT"`。登録されていなければ誤り）があります。
 - **誤り**は `TextReadException` になります。`getProblems()` で、見つかった誤りを行・桁（1始まり）・説明としてすべて得られます。形式の誤りがなければ、ない名前の参照と登録されていない関数もまとめて報告します。`new TextReader().keepFormulaErrors(true)` なら、式の誤りは例外にせずエラー値としてセルに残します。0除算や循環参照は読み込みの誤りではなく、エラー値になります。
-- ほかに、XML形式で保存・読み込みする `io.XMLWriter` / `io.XMLReader` もあります。
+
+### 入力値だけを読み込む（`readValues`）
+
+読み込み済みのブックに、同じ書き方で**入力値だけ**を入れられます。条件ごとの入力値を別のファイルに分けて、切り替えて使えます。
+
+```
+# 楽観.psheet
+sheet main
+  price      = 1500
+  discount   =              # 空にする
+  rates#R2C1 = 0.12
+```
+
+```java
+TextReader reader = new TextReader();
+Book book = reader.read(definition);
+reader.readValues(book, optimistic);        // 文字列か Reader を渡す。戻り値はない
+```
+
+- 書けるのは、すでにあるセル（テーブルの中のセルも含む）に入れる**値**と、すでにあるシートの `sheet` の見出しだけです。見出しより前の値は `Sheet1` に入ります。
+- 誤りになるもの：式、グループ、テーブル全体、属性、`book` の見出し、ないシートやセル、式の入ったセル、同じセルやシートを2回書くこと。
+- 誤りが1つでもあれば、**何も変えずに** `TextReadException` を投げます。先に形式の誤りとないシートをまとめて知らせ、それがなければ、ないセルと式の入ったセルをまとめて知らせます。`keepFormulaErrors` は影響しません。
+- 全部入れてから1回だけ再計算します（`setValues` と同じ。8章）。
+- **書かなかったセルは前の値のままです。** 条件を切り替えて使うなら、どのファイルにも同じセルをそろえて書いてください。
+
+### ほかの形式
+- XML形式で保存・読み込みする `io.XMLWriter` / `io.XMLReader` もあります。
 
 ---
 

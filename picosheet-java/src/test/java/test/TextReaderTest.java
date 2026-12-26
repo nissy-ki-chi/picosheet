@@ -397,4 +397,186 @@ public class TextReaderTest extends TestCase {
 		assertEquals(0, new BigDecimal("220").compareTo(book.getCell("Sheet1!b").getValue().asNumber()));
 	}
 
+	// ---- 入力値だけの読み込み(DESIGN.md 5.10) ----
+
+	private static Book quote() throws TextReadException {
+		return read("""
+				note = "old"
+				sheet main [precision = 3]
+				price = 1200
+				qty = 3
+				memo = "m"
+				rates# =
+				  | 0.08 | "食品" |
+				  | 0.10 | price * 2 |
+				total = price * qty + rates#R2C1
+				items@ = price, qty
+				sheet sub
+				x = main!total * 2
+				""");
+	}
+
+	/**
+	 * readValues の誤りが expected と同じで、ブックが何も変わらないこと
+	 */
+	private static void assertValueProblems(TextReader reader, String text, String... expected) throws TextReadException {
+		Book book = quote();
+		try {
+			reader.readValues(book, text);
+		} catch (TextReadException e) {
+			assertEquals(String.join("\n", expected), e.getProblems().stream()
+					.map(p -> p.line() + ":" + p.column() + " " + p.message()).collect(Collectors.joining("\n")));
+			assertEquals("old", value(book, "Sheet1!note"));
+			assertEquals("1200", book.getCell("main!price").getValue().asNumber().toPlainString());
+			assertEquals("3", value(book, "main!qty"));
+			assertEquals("m", value(book, "main!memo"));
+			assertEquals("0.10", value(book, "main!rates#R2C1"));
+			return;
+		}
+		fail("TextReadException が発生しなかった: " + text);
+	}
+
+	/**
+	 * 値だけを入れ替えて、別のシートのセルまで再計算すること。書かなかったセルは前の値のまま
+	 */
+	public void testReadValues() throws TextReadException {
+		Book book = quote();
+		new TextReader().readValues(book, """
+				note = "a ""b"" [c] # d"   # コメント
+				sheet main
+				  price = -100
+				  memo =
+				  rates#R2C1 = 1
+				""");
+		assertEquals("a \"b\" [c] # d", value(book, "Sheet1!note"));
+		assertEquals(new Value.Empty(), book.getCell("main!memo").getValue());
+		assertEquals(0, new BigDecimal("-299").compareTo(book.getCell("main!total").getValue().asNumber()));
+		assertEquals(0, new BigDecimal("-598").compareTo(book.getCell("sub!x").getValue().asNumber()));
+	}
+
+	/**
+	 * 値の型は書き方で決まり、数値はシートの精度で丸めること
+	 */
+	public void testReadValuesTypes() throws TextReadException {
+		Book book = quote();
+		TextReader reader = new TextReader();
+		reader.readValues(book, "sheet main\nprice = 1.2345\nqty = TRUE\nmemo = DATE \"2026-12-26\"");
+		assertEquals(new Value.Numeric(new BigDecimal("1.23")), book.getCell("main!price").getValue());
+		assertEquals(new Value.Bool(true), book.getCell("main!qty").getValue());
+		assertEquals(new Value.DateTime(LocalDateTime.of(2026, 12, 26, 0, 0)), book.getCell("main!memo").getValue());
+		reader.readValues(book, "sheet main\nmemo = \"123\"");
+		assertEquals(new Value.Text("123"), book.getCell("main!memo").getValue());
+	}
+
+	/**
+	 * Reader からも読め、閉じないこと。何も書いていなければ何もしないこと
+	 */
+	public void testReadValuesFromReader() throws IOException, TextReadException {
+		Book book = quote();
+		boolean[] closed = new boolean[1];
+		new TextReader().readValues(book, new StringReader("sheet main\nqty = 5") {
+			@Override
+			public void close() {
+				closed[0] = true;
+				super.close();
+			}
+		});
+		assertEquals("5", value(book, "main!qty"));
+		assertFalse(closed[0]);
+		new TextReader().readValues(book, "# コメントだけ\n");
+		assertEquals("5", value(book, "main!qty"));
+	}
+
+	/**
+	 * 形式の誤りと、ないシートをすべて知らせること
+	 */
+	public void testReadValuesFormatProblems() throws TextReadException {
+		assertValueProblems(new TextReader(), """
+				book b
+				note = "new"
+				note = "again"
+				sheet main [precision = 5]
+				price = 1 + 2
+				qty = (5)
+				memo = "x" [label = "メモ"]
+				items@ = price
+				rates# =
+				  | 1 | 2 |
+				rates#R01C1 = 1
+				total = 1 2
+				sub!x = 1
+				sheet none
+				y = 1
+				sheet main
+				""",
+				"1:1 'book' cannot be written in input values",
+				"3:1 'note' is already specified",
+				"4:12 Expected only a sheet name after 'sheet'",
+				"5:9 Expected a value but found a formula",
+				"6:7 Expected a value but found a formula",
+				"7:12 Attributes cannot be written in input values",
+				"8:1 A group cannot be written in input values",
+				"9:1 A table cannot be written in input values",
+				"11:1 Row and column numbers start at 1, without leading zeros",
+				"12:11 Unexpected '2'",
+				"13:1 Cannot define a cell of another sheet here; write it under 'sheet sub'",
+				"14:7 Sheet not found: none",
+				"16:7 Sheet 'main' is already specified");
+	}
+
+	/**
+	 * ないセルと式の入ったセルを、書いた位置を付けてすべて知らせること
+	 */
+	public void testReadValuesCellProblems() throws TextReadException {
+		assertValueProblems(new TextReader(), """
+				note = "new"
+				sheet main
+				price = 1
+				  prise = 2
+				total = 3
+				rates#R2C1 = 4
+				rates#R2C2 = 5
+				rates#R3C1 = 6
+				""",
+				"4:3 main!prise: No such cell",
+				"5:1 main!total: Cell has a formula",
+				"7:1 main!rates#R2C2: Cell has a formula",
+				"8:1 main!rates#R3C1: No such cell");
+	}
+
+	/**
+	 * 見出しがなく Sheet1 もなければ、誤りを1回だけ知らせること
+	 */
+	public void testReadValuesWithoutDefaultSheet() throws TextReadException {
+		Book book = read("sheet main\nprice = 1");
+		try {
+			new TextReader().readValues(book, "price = 2\nqty = 3");
+			fail();
+		} catch (TextReadException e) {
+			assertEquals("line 1, column 1: Sheet not found: Sheet1", e.getMessage());
+		}
+		assertEquals("1", value(book, "main!price"));
+	}
+
+	/**
+	 * keepFormulaErrors を指定していても、式の誤りは例外にすること
+	 */
+	public void testReadValuesIgnoresKeepFormulaErrors() throws TextReadException {
+		assertValueProblems(new TextReader().keepFormulaErrors(true), "note = 1 2", "1:10 Unexpected '2'");
+	}
+
+	/**
+	 * 再計算を止めている間は、値を入れるだけにすること
+	 */
+	public void testReadValuesWhileRecalcDisabled() throws TextReadException {
+		Book book = quote();
+		String before = value(book, "main!total");
+		book.recalcDisable();
+		new TextReader().readValues(book, "sheet main\nqty = 0");
+		assertEquals("0", value(book, "main!qty"));
+		assertEquals(before, value(book, "main!total"));
+		book.recalcEnable();
+		assertEquals(0, new BigDecimal("0.1").compareTo(book.getCell("main!total").getValue().asNumber()));
+	}
+
 }

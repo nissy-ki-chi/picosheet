@@ -38,6 +38,7 @@ import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.FunctionRegistry;
 import com.nissy_ki_chi.picosheet.Group;
+import com.nissy_ki_chi.picosheet.InvalidValuesException;
 import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
@@ -62,6 +63,7 @@ import com.nissy_ki_chi.picosheet.io.TextReadException.Problem;
  *   | 0.08 | "食品"   |
  *   | 0.10 | "その他" |
  * </pre>
+ * 読み込み済みのブックに、同じ書き方で入力値だけを入れることもできます({@link #readValues(Book, String)})。<br>
  * 誤りは、行と桁を付けてまとめて {@link TextReadException} で知らせます。
  */
 public class TextReader {
@@ -129,7 +131,48 @@ public class TextReader {
 	 * @throws TextReadException 定義に誤りがある場合
 	 */
 	public Book read(Reader reader) throws IOException, TextReadException {
-		return new Loader().load(reader instanceof BufferedReader br ? br : new BufferedReader(reader));
+		return new Loader(_formulaErrorsKept).load(buffered(reader));
+	}
+
+	/**
+	 * すでにあるセルに、入力値だけをまとめて入れて、1回だけ再計算します(DESIGN.md 5.10)。
+	 * <pre>
+	 * sheet main
+	 * price = 1500
+	 * discount =                   # 空にする
+	 * rates#R2C1 = 0.12
+	 * </pre>
+	 * 書けるのは、値と <code>sheet</code> の見出しだけです。見出しより前に書いた値は <code>Sheet1</code> のセルに入れます。
+	 * 書かなかったセルは、前の値のままです。<br>
+	 * 値を入れる決まりは {@link Book#setValues(java.util.Map)} と同じです。式の入ったセルには入れられません。<br>
+	 * 誤りが1つでもあれば例外を投げ、ブックは何も変えません。{@link #keepFormulaErrors(boolean)} の指定は影響しません。
+	 * @param book 値を入れるブック
+	 * @param text 入力値の文字列
+	 * @throws TextReadException 入力値に誤りがある場合
+	 */
+	public void readValues(Book book, String text) throws TextReadException {
+		try {
+			readValues(book, new StringReader(text));
+		} catch (IOException e) {
+			// StringReader では起きない
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/**
+	 * すでにあるセルに、入力値だけをまとめて入れて、1回だけ再計算します。渡された Reader は閉じません。<br>
+	 * 書き方と決まりは {@link #readValues(Book, String)} と同じです。
+	 * @param book 値を入れるブック
+	 * @param reader 入力値のテキスト。ファイルは UTF-8 で開いてください
+	 * @throws IOException 読み込みに失敗した場合。ブックは何も変えません
+	 * @throws TextReadException 入力値に誤りがある場合
+	 */
+	public void readValues(Book book, Reader reader) throws IOException, TextReadException {
+		new ValuesLoader(book).loadValues(buffered(reader));
+	}
+
+	private static BufferedReader buffered(Reader reader) {
+		return reader instanceof BufferedReader br ? br : new BufferedReader(reader);
 	}
 
 	/**
@@ -223,10 +266,14 @@ public class TextReader {
 	}
 
 	/**
-	 * 1回の読み込みです。
+	 * 定義の1回の読み込みです。
 	 */
-	private final class Loader {
+	private class Loader {
 
+		/**
+		 * 式の誤りを、エラー値としてセルに残すか
+		 */
+		private final boolean _errorsKept;
 		private final List<Problem> _problems = new ArrayList<>();
 		private final Map<String, SheetDefinition> _sheets = new LinkedHashMap<>();
 		private String _bookName = DEFAULT_BOOK_NAME;
@@ -236,8 +283,14 @@ public class TextReader {
 		 */
 		private SheetDefinition _currentSheet = null;
 
-		Book load(BufferedReader reader) throws IOException, TextReadException {
-			// 1. 文に分けて読み、形式の誤りを集める
+		Loader(boolean errorsKept) {
+			this._errorsKept = errorsKept;
+		}
+
+		/**
+		 * 文に分けて読みます。形式の誤りがあれば、すべて集めて例外にします。
+		 */
+		final void readStatements(BufferedReader reader) throws IOException, TextReadException {
 			List<TextStatement> statements = TextStatement.split(reader, _problems);
 			for (int i = 0; i < statements.size(); i++) {
 				try {
@@ -247,6 +300,11 @@ public class TextReader {
 				}
 			}
 			throwIfProblems();
+		}
+
+		Book load(BufferedReader reader) throws IOException, TextReadException {
+			// 1. 文を読み、形式の誤りを集める
+			readStatements(reader);
 
 			// 2. 名前のあるものをすべて作る。式はまだ入れないので、書く順番は自由
 			Book book = new Book(_bookName, _functions).setLabel(_bookLabel);
@@ -260,14 +318,14 @@ public class TextReader {
 			return book;
 		}
 
-		private void throwIfProblems() throws TextReadException {
+		final void throwIfProblems() throws TextReadException {
 			if (!_problems.isEmpty()) {
 				_problems.sort(Comparator.comparingInt(Problem::line).thenComparingInt(Problem::column));
 				throw new TextReadException(_problems);
 			}
 		}
 
-		private void addProblem(Place place, String message) {
+		final void addProblem(Place place, String message) {
 			_problems.add(place.statement().problem(place.offset(), message));
 		}
 
@@ -295,7 +353,7 @@ public class TextReader {
 			}
 		}
 
-		private void readBook(TextStatement statement, int offset, boolean first) throws StatementException {
+		void readBook(TextStatement statement, int offset, boolean first) throws StatementException {
 			if (!first) {
 				throw new StatementException(new Place(statement, 0), "'book' must be the first statement");
 			}
@@ -316,7 +374,7 @@ public class TextReader {
 			}
 		}
 
-		private void readSheet(TextStatement statement, int offset) throws StatementException {
+		void readSheet(TextStatement statement, int offset) throws StatementException {
 			int end = readHeadingName(statement, offset, "sheet");
 			String name = statement.text().substring(offset, end);
 			// 属性に誤りがあっても、続くセルは新しいシートに入れる
@@ -342,7 +400,7 @@ public class TextReader {
 		/**
 		 * 見出しの名前を読み、名前の終わりの位置を返します。
 		 */
-		private int readHeadingName(TextStatement statement, int offset, String heading) throws StatementException {
+		final int readHeadingName(TextStatement statement, int offset, String heading) throws StatementException {
 			Matcher name = NAME.matcher(statement.text());
 			name.region(offset, statement.text().length());
 			if (!name.lookingAt() || name.group(2) != null) {
@@ -365,7 +423,7 @@ public class TextReader {
 		 * @param suffix 名前に付いた @ か # か #R1C1。なければ null
 		 * @param offset = のすぐ後ろの位置
 		 */
-		private void readDefinition(TextStatement statement, String baseName, String suffix, int offset) throws StatementException {
+		void readDefinition(TextStatement statement, String baseName, String suffix, int offset) throws StatementException {
 			Place start = new Place(statement, 0);
 			if (_currentSheet == null) {
 				_currentSheet = new SheetDefinition(DEFAULT_SHEET_NAME);
@@ -375,9 +433,7 @@ public class TextReader {
 			if (suffix == null && (name.equalsIgnoreCase("TRUE") || name.equalsIgnoreCase("FALSE"))) {
 				throw new StatementException(start, "'" + name + "' cannot be used as a cell name");
 			}
-			if (suffix != null && (suffix.startsWith("#R0") || suffix.contains("C0"))) {
-				throw new StatementException(start, "Row and column numbers start at 1, without leading zeros");
-			}
+			checkTableAddress(suffix, start);
 			if (!_currentSheet._names.add(name)) {
 				throw new StatementException(start, "'" + name + "' is already defined");
 			}
@@ -396,9 +452,18 @@ public class TextReader {
 		}
 
 		/**
+		 * テーブルの中のセルの番号が、1から始まり、前に0が付いていないことを確かめます。
+		 */
+		final void checkTableAddress(String suffix, Place place) throws StatementException {
+			if (suffix != null && (suffix.startsWith("#R0") || suffix.contains("C0"))) {
+				throw new StatementException(place, "Row and column numbers start at 1, without leading zeros");
+			}
+		}
+
+		/**
 		 * 値か式を1つ読みます。読めない式は誤りにします(エラー値として残す場合は、そのままにします)。
 		 */
-		private Content readContent(TextStatement statement, int start, int end) {
+		final Content readContent(TextStatement statement, int start, int end) {
 			String text = statement.text();
 			start = Math.min(TextStatement.skipSpaces(text, start), end);
 			end = trimEnd(text, start, end);
@@ -408,7 +473,7 @@ public class TextReader {
 				return new Content(source, null, place);
 			}
 			Formula formula = FormulaParser.makeFormula(source);
-			if (formula instanceof Formula.Invalid invalid && !_formulaErrorsKept) {
+			if (formula instanceof Formula.Invalid invalid && !_errorsKept) {
 				// 行と桁を付けて知らせるので、説明の中の式の位置は除く
 				addProblem(place.plus(invalid.position()), invalid.message().replace(" at position " + invalid.position(), ""));
 			}
@@ -601,7 +666,7 @@ public class TextReader {
 					createGroup(sheet, group);
 				}
 			}
-			if (!_formulaErrorsKept) {
+			if (!_errorsKept) {
 				contents.forEach((cell, content) -> checkNames(book, cell, content));
 			}
 			return contents;
@@ -747,7 +812,7 @@ public class TextReader {
 		 * 値として入れるものなら、その値を返します。式なら null を返します。<br>
 		 * 括弧は木に残らないので、(5) を値にしないように、位置も確かめます。
 		 */
-		private Value literalOf(Content content) {
+		final Value literalOf(Content content) {
 			if (!(content.formula() instanceof Formula.Parsed parsed)) {
 				return null;
 			}
@@ -773,7 +838,7 @@ public class TextReader {
 		/**
 		 * 文字列リテラルの外にある文字を探します。なければ、文の終わりの位置を返します。
 		 */
-		private int findOutsideString(String text, char target, int start) {
+		final int findOutsideString(String text, char target, int start) {
 			boolean quoted = false;
 			for (int i = start; i < text.length(); i++) {
 				char c = text.charAt(i);
@@ -791,6 +856,106 @@ public class TextReader {
 				end--;
 			}
 			return end;
+		}
+
+	}
+
+	/**
+	 * 入力値だけの1回の読み込みです(DESIGN.md 5.10)。文の分け方と値の見分け方は、定義と同じです。
+	 */
+	private final class ValuesLoader extends Loader {
+
+		private final Book _book;
+		/**
+		 * いま読んでいるシートの名前。sheet の見出しも値もまだなければ null
+		 */
+		private String _sheetName = null;
+		private final Set<String> _sheetNames = new HashSet<>();
+		/**
+		 * 完全な名前(シート名!セル名)ごとの値と、その名前を書いた位置
+		 */
+		private final Map<String, Value> _values = new LinkedHashMap<>();
+		private final Map<String, Place> _places = new HashMap<>();
+
+		ValuesLoader(Book book) {
+			super(false);
+			this._book = book;
+		}
+
+		void loadValues(BufferedReader reader) throws IOException, TextReadException {
+			// 1. 文を読み、形式の誤りとないシートを集める
+			readStatements(reader);
+
+			// 2. まとめて入れる。ないセルなどの誤りは、書いた位置に直す
+			try {
+				_book.setValues(_values);
+			} catch (InvalidValuesException e) {
+				for (InvalidValuesException.Problem problem : e.getProblems()) {
+					addProblem(_places.get(problem.name()), problem.toString());
+				}
+				throwIfProblems();
+			}
+		}
+
+		@Override
+		void readBook(TextStatement statement, int offset, boolean first) throws StatementException {
+			throw new StatementException(new Place(statement, 0), "'book' cannot be written in input values");
+		}
+
+		@Override
+		void readSheet(TextStatement statement, int offset) throws StatementException {
+			int end = readHeadingName(statement, offset, "sheet");
+			selectSheet(statement.text().substring(offset, end), new Place(statement, offset));
+			int next = TextStatement.skipSpaces(statement.text(), end);
+			if (next < statement.text().length()) {
+				throw new StatementException(new Place(statement, next), "Expected only a sheet name after 'sheet'");
+			}
+		}
+
+		/**
+		 * 続く値を入れるシートを選びます。誤りがあっても、続く文の形式は調べます。
+		 */
+		private void selectSheet(String name, Place place) {
+			_sheetName = name;
+			if (!_sheetNames.add(name)) {
+				addProblem(place, "Sheet '" + name + "' is already specified");
+			} else if (!_book.sheetExists(name)) {
+				addProblem(place, "Sheet not found: " + name);
+			}
+		}
+
+		@Override
+		void readDefinition(TextStatement statement, String baseName, String suffix, int offset) throws StatementException {
+			Place start = new Place(statement, 0);
+			if (_sheetName == null) {
+				selectSheet(DEFAULT_SHEET_NAME, start);
+			}
+			if (suffix != null && suffix.length() == 1) {
+				throw new StatementException(start,
+						"A " + (suffix.equals("@") ? "group" : "table") + " cannot be written in input values");
+			}
+			checkTableAddress(suffix, start);
+			String name = suffix == null ? baseName : baseName + suffix;
+			String fullName = _sheetName + "!" + name;
+			if (_places.putIfAbsent(fullName, start) != null) {
+				throw new StatementException(start, "'" + name + "' is already specified");
+			}
+			int bodyEnd = findOutsideString(statement.text(), '[', offset);
+			if (bodyEnd < statement.text().length()) {
+				addProblem(new Place(statement, bodyEnd), "Attributes cannot be written in input values");
+			}
+
+			Content content = readContent(statement, offset, bodyEnd);
+			if (content.formula() == null) {
+				_values.put(fullName, new Value.Empty());
+			} else if (content.formula() instanceof Formula.Parsed) {
+				Value value = literalOf(content);
+				if (value == null) {
+					throw new StatementException(content.place(), "Expected a value but found a formula");
+				}
+				_values.put(fullName, value);
+			}
+			// 読めない式は、readContent が誤りにしている
 		}
 
 	}

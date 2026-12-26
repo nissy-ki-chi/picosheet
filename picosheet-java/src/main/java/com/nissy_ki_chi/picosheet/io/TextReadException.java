@@ -21,7 +21,7 @@ import java.util.List;
 import com.nissy_ki_chi.picosheet.PicosheetException;
 
 /**
- * テキスト形式の定義に誤りがあって、読み込めなかったことを表す例外です(DESIGN.md 5.8)。<br>
+ * テキスト形式の定義か入力値に誤りがあって、読み込めなかったことを表す例外です(DESIGN.md 5.8)。<br>
  * 見つかった誤りを、行と桁を付けてすべて持ちます。
  */
 public class TextReadException extends PicosheetException {
