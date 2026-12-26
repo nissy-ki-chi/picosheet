@@ -407,7 +407,51 @@ reader.readValues(book, optimistic);        // 文字列か Reader を渡す。�
 
 ---
 
-## 10. 書く前に確認すること
+## 10. 結果を JSON で受け取る（`io.JsonWriter`）
+
+返したい結果だけを並べた**出力用のシート**を定義に作り、そのシートを指定するのが基本です。返すものを増やすときは、定義を変えるだけで済みます。
+
+```
+sheet main
+  price = 1200
+  qty   = 3
+
+sheet result
+  total = main!price * main!qty
+  count = main!qty
+```
+
+```java
+import com.nissy_ki_chi.picosheet.io.JsonWriter;
+
+JsonWriter writer = new JsonWriter();
+String json = writer.write(book, List.of("result"));                    // {"result":{"count":3,"total":3600}}
+String some = writer.write(book, List.of("result", "main!price"));      // セルなどは「シート名!名前」で指定する
+String all  = writer.write(book);                                       // すべてのシート
+```
+
+- **指定できる名前**：シート（`result`）、セル（`main!price`）、グループ（`main!items@`）、テーブル（`main!rates#`）、テーブルの中のセル（`main!rates#R2C1`）。`!` のない名前は、いつもシートの名前です。テーブルの範囲（`rates#RxC1`）は指定できません。
+- ない名前があれば `ReferenceNotFoundException` を投げます。説明に、ない名前がすべて入ります。
+- **並び**：指定した順です。シートの中はセル、グループ、テーブルの順で、それぞれ名前の順です。定義に書いた順ではありません。指定が重なっても、同じ名前は1回だけ書きます。
+- 結果は1行で、空白と改行は入りません。
+
+| Picosheet | JSON |
+|---|---|
+| 数値 | 数値。指数表記にせず、末尾の0も残す（`0.10`） |
+| 文字列、論理値、空 | 文字列、`true`/`false`、`null` |
+| 日時 | `{"datetime":"2026-12-13T00:00:00.000"}` |
+| エラー | `{"error":"DIVIDE_BY_ZERO","origin":"main!a","message":"Division by zero","position":0}`（中身は6章と同じ。位置が分からなければ `null`） |
+| グループ `items@` | セルの名前と値のオブジェクト（`{"price":1200,"qty":3}`） |
+| テーブル `rates#` | 行ごとの配列（`[[0.08,"食品"],[0.10,"その他"]]`） |
+
+- 計算のエラーは例外にならず、上の形で入ります。
+- 数値は `BigDecimal` のすべての桁を書きます。JavaScript のように数値を `double` で読むものでは、17桁以上の数値などの**精度が落ちることがあります**。
+- `recalcDisable()` の間は、計算し直す前の値を書きます。`recalcEnable()` のあとで書き出してください。
+- JSON の読み込みはありません。
+
+---
+
+## 11. 書く前に確認すること
 
 1. セル名の大文字と小文字を、定義と参照でそろえたか
 2. 表にない関数（ROUND / MAX / MIN など）を使っていないか。使うなら `book.getFunctions().register(...)` で登録したか
