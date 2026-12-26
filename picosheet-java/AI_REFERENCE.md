@@ -402,6 +402,23 @@ reader.readValues(book, optimistic);        // 文字列か Reader を渡す。�
 - 全部入れてから1回だけ再計算します（`setValues` と同じ。8章）。
 - **書かなかったセルは前の値のままです。** 条件を切り替えて使うなら、どのファイルにも同じセルをそろえて書いてください。
 
+### 定義を書き出す（`io.TextWriter`）
+
+API で作ったブックや、値を入れ替えたブックを、同じ形式の文字列にできます。
+
+```java
+import com.nissy_ki_chi.picosheet.io.TextWriter;
+
+String text = new TextWriter().write(book);         // ファイルには UTF-8 で書く
+Book copy = new TextReader().read(text);
+```
+
+- 式は元の文字列のまま、式でないセルは**今の値**を書きます。属性は、既定値と違うものだけです。
+- シートは名前の順、シートの中はセル、グループ、テーブルの順で、それぞれ名前の順です。**元の定義の順番とコメントは残りません。** 残したい説明は `label` に書いてください。
+- 値だけの式（`=5`）は `(5)` と書きます。`book` の `uses` は書きません。
+- 書けないものがあれば `TextWriteException`（検査例外）を投げます。`getProblems()` で、すべての名前と理由を得られます。書けないもの：改行を含む文字列とラベル、組になっていないサロゲートを含む文字列とラベル、読めない式、`TRUE`・`FALSE` という名前のセル、丸め方の `UNNECESSARY`、シートの有効桁数より桁の多い数値、シートから消したセルが残っているグループ。
+- ない名前の参照や登録されていない関数を使う式も書きます。読み直すときは `keepFormulaErrors(true)` にしてください。
+
 ### ほかの形式
 - XML形式で保存・読み込みする `io.XMLWriter` / `io.XMLReader` もあります。
 

@@ -176,6 +176,27 @@ public class TextReader {
 	}
 
 	/**
+	 * 値として入れるものなら、その値を返します。式なら null を返します(DESIGN.md 5.5)。<br>
+	 * 括弧は木に残らないので、(5) を値にしないように、位置も確かめます。
+	 * @param source 前後の空白を除いた、値か式の文字列
+	 * @param formula source を解析したもの
+	 */
+	static Value literalOf(String source, Formula formula) {
+		if (!(formula instanceof Formula.Parsed parsed)) {
+			return null;
+		}
+		if (parsed.expr() instanceof Expr.Literal literal && literal.position() == 0) {
+			return literal.value();
+		}
+		if (parsed.expr() instanceof Expr.Unary unary && unary.operatorType() == Expr.Unary.UnaryOperatorType.NEGATE
+				&& unary.operand() instanceof Expr.Literal literal && literal.value() instanceof Value.Numeric numeric
+				&& source.indexOf('(') < 0) {
+			return new Value.Numeric(numeric.value().negate());
+		}
+		return null;
+	}
+
+	/**
 	 * 文の始まりの名前。@ か # か #R1C1 が付くこともある
 	 */
 	private static final Pattern NAME = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)(@|#(?:R[0-9]+C[0-9]+)?)?");
@@ -793,7 +814,7 @@ public class TextReader {
 				cell.setEmptyValue();
 				return;
 			}
-			Value value = literalOf(content);
+			Value value = literalOf(content.source(), content.formula());
 			if (value instanceof Value.Numeric numeric) {
 				cell.setNumberValue(numeric.value());
 			} else if (value instanceof Value.Text text) {
@@ -806,25 +827,6 @@ public class TextReader {
 				// 先頭の = は取り除かれるので、必ず付けて渡す
 				cell.setFormula("=" + content.source());
 			}
-		}
-
-		/**
-		 * 値として入れるものなら、その値を返します。式なら null を返します。<br>
-		 * 括弧は木に残らないので、(5) を値にしないように、位置も確かめます。
-		 */
-		final Value literalOf(Content content) {
-			if (!(content.formula() instanceof Formula.Parsed parsed)) {
-				return null;
-			}
-			if (parsed.expr() instanceof Expr.Literal literal && literal.position() == 0) {
-				return literal.value();
-			}
-			if (parsed.expr() instanceof Expr.Unary unary && unary.operatorType() == Expr.Unary.UnaryOperatorType.NEGATE
-					&& unary.operand() instanceof Expr.Literal literal && literal.value() instanceof Value.Numeric numeric
-					&& content.source().indexOf('(') < 0) {
-				return new Value.Numeric(numeric.value().negate());
-			}
-			return null;
 		}
 
 		// ---- 文字列を調べる ----
@@ -949,7 +951,7 @@ public class TextReader {
 			if (content.formula() == null) {
 				_values.put(fullName, new Value.Empty());
 			} else if (content.formula() instanceof Formula.Parsed) {
-				Value value = literalOf(content);
+				Value value = literalOf(content.source(), content.formula());
 				if (value == null) {
 					throw new StatementException(content.place(), "Expected a value but found a formula");
 				}
