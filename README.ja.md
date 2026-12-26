@@ -19,13 +19,13 @@ import com.nissy_ki_chi.picosheet.*;
 Book book = new Book("quote");
 Sheet s = book.addSheet("main");
 
-s.addCell("price").setNumberValue("1200");
-s.addCell("qty").setNumberValue("3");
+s.addCell("price").setNumberValue(1200);
+s.addCell("qty").setNumberValue(3);
 Cell total = s.addCell("total").setFormula("price * qty");
 
-total.getValue().getNumber();             // 3600
-s.getCell("qty").setNumberValue("5");     // total は自動で再計算される
-total.getValue().getNumber();             // 6000
+total.getValue().asNumber();              // 3600
+s.getCell("qty").setNumberValue(5);       // total は自動で再計算される
+total.getValue().asNumber();              // 6000
 ```
 
 式の書き方、使える関数、Excel と違う点、エラーの調べ方は [AI_REFERENCE.md](picosheet-java/AI_REFERENCE.md) にまとめています。AI に Picosheet を使うコードを書かせるときにも、この資料を渡してください。

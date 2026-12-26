@@ -19,13 +19,13 @@ import com.nissy_ki_chi.picosheet.*;
 Book book = new Book("quote");
 Sheet s = book.addSheet("main");
 
-s.addCell("price").setNumberValue("1200");
-s.addCell("qty").setNumberValue("3");
+s.addCell("price").setNumberValue(1200);
+s.addCell("qty").setNumberValue(3);
 Cell total = s.addCell("total").setFormula("price * qty");
 
-total.getValue().getNumber();             // 3600
-s.getCell("qty").setNumberValue("5");     // total is recalculated automatically
-total.getValue().getNumber();             // 6000
+total.getValue().asNumber();              // 3600
+s.getCell("qty").setNumberValue(5);       // total is recalculated automatically
+total.getValue().asNumber();              // 6000
 ```
 
 The formula syntax, the available functions, the differences from Excel, and how to check for errors are described in [AI_REFERENCE.md](picosheet-java/AI_REFERENCE.md) (in Japanese). Give this document to an AI assistant when you ask it to write code that uses Picosheet.
