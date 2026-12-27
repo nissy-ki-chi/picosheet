@@ -19,6 +19,7 @@ package com.nissy_ki_chi.picosheet.internal;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.DoubleUnaryOperator;
 import java.util.function.UnaryOperator;
@@ -44,6 +45,14 @@ final class BuiltinFunctions {
 
 	private static final BigDecimal HALF_TURN_DEGREES = BigDecimal.valueOf(180);
 
+	/**
+	 * 扱える最も大きい位(10 の 308 乗)です。Excel の数値の上限に合わせます。
+	 */
+	private static final int MAX_EXPONENT = 308;
+
+	private static final Value.Error MIXED_WITH_DATE_TIME = new Value.Error(Value.ErrorKind.WRONG_VALUE,
+			"Numbers and date-times cannot be compared");
+
 	private BuiltinFunctions() {
 	}
 
@@ -55,10 +64,17 @@ final class BuiltinFunctions {
 		// 集計
 		register(registry, "SUM", values, BuiltinFunctions::sum);
 		register(registry, "AVERAGE", values, BuiltinFunctions::average);
+		register(registry, "MAX", values, (args, context) -> extreme(args, context, 1));
+		register(registry, "MIN", values, (args, context) -> extreme(args, context, -1));
+		register(registry, "COUNT", values.acceptingErrors(), BuiltinFunctions::count);
+		register(registry, "COUNTA", values.acceptingErrors(), BuiltinFunctions::countA);
 
 		// 数値
 		register(registry, "ABS", oneValue, unary(BigDecimal::abs));
 		register(registry, "INT", oneValue, unary(n -> n.setScale(0, RoundingMode.FLOOR)));
+		register(registry, "ROUND", twoValues, rounding(RoundingMode.HALF_UP));
+		register(registry, "ROUNDUP", twoValues, rounding(RoundingMode.UP));
+		register(registry, "ROUNDDOWN", twoValues, rounding(RoundingMode.DOWN));
 		register(registry, "MOD", twoValues, BuiltinFunctions::mod);
 		register(registry, "SQRT", oneValue, BuiltinFunctions::sqrt);
 		register(registry, "PI", FunctionSpec.of(), (args, context) -> new Value.Numeric(PI_VALUE.round(context.mathContext())));
@@ -184,6 +200,133 @@ final class BuiltinFunctions {
 			return Evaluator.DIVIDE_BY_ZERO;
 		}
 		return new Value.Numeric(total.divide(BigDecimal.valueOf(count), mc));
+	}
+
+	/**
+	 * MAX(値, ...) と MIN(値, ...)<br>
+	 * 直接書いた値は数値に変換し、変換できなければ #VALUE! にします。範囲の中の文字列・論理値・空は無視します。
+	 * 日時だけなら日時を返し、数値と日時が混ざっていれば #VALUE! にします(EXCEL_COMPATIBILITY.md 2.1)。
+	 * 比べる値が1つもなければ 0 を返します。
+	 *
+	 * @param sign MAX なら 1、MIN なら -1
+	 */
+	private static Value extreme(List<Argument> args, FunctionContext context, int sign) {
+		BigDecimal number = null;
+		LocalDateTime dateTime = null;
+		for (Argument arg : args) {
+			boolean direct = arg instanceof Argument.Single;
+			for (Value value : Evaluator.valuesOf(arg)) {
+				// 直接書いた値が空になるのは IF(TRUE,空のセル) などで、Excel では参照として無視される
+				if (direct && !(value instanceof Value.DateTime) && !(value instanceof Value.Empty)) {
+					value = Evaluator.toNumeric(value);
+				}
+				switch (value) {
+					case Value.Numeric(BigDecimal n) -> {
+						if (number == null || n.compareTo(number) * sign > 0) {
+							number = n;
+						}
+					}
+					case Value.DateTime(LocalDateTime d) -> {
+						if (dateTime == null || d.compareTo(dateTime) * sign > 0) {
+							dateTime = d;
+						}
+					}
+					case Value.Error error -> {
+						return error;
+					}
+					default -> {
+						// 範囲の中の文字列・論理値・空は無視する
+					}
+				}
+			}
+		}
+		if (dateTime != null) {
+			return number == null ? new Value.DateTime(dateTime) : MIXED_WITH_DATE_TIME;
+		}
+		return number == null ? Evaluator.ZERO : new Value.Numeric(number.round(context.mathContext()));
+	}
+
+	/**
+	 * COUNT(値, ...)<br>
+	 * 数値と日時の個数を返します。直接書いた値は、数値に変換できる文字列と論理値も数えます。
+	 * エラーは数えずに無視します。
+	 */
+	static Value count(List<Argument> args, FunctionContext context) {
+		long count = 0;
+		for (Argument arg : args) {
+			boolean direct = arg instanceof Argument.Single;
+			for (Value value : Evaluator.valuesOf(arg)) {
+				if (value instanceof Value.Numeric || value instanceof Value.DateTime
+						|| direct && !(value instanceof Value.Empty) && Evaluator.toNumeric(value) instanceof Value.Numeric) {
+					count++;
+				}
+			}
+		}
+		return new Value.Numeric(BigDecimal.valueOf(count));
+	}
+
+	/**
+	 * COUNTA(値, ...)<br>
+	 * 空でない値の個数を返します。エラーと、長さ0の文字列も数えます。
+	 */
+	static Value countA(List<Argument> args, FunctionContext context) {
+		long count = 0;
+		for (Argument arg : args) {
+			for (Value value : Evaluator.valuesOf(arg)) {
+				if (!(value instanceof Value.Empty)) {
+					count++;
+				}
+			}
+		}
+		return new Value.Numeric(BigDecimal.valueOf(count));
+	}
+
+	/**
+	 * ROUND(数値, 桁数)・ROUNDUP(数値, 桁数)・ROUNDDOWN(数値, 桁数) を作ります。<br>
+	 * 桁数は小数点以下の桁数で、負なら整数の部分を丸めます。桁数の小数部分は切り捨てます。
+	 * シートの丸め方の設定は使いません。
+	 */
+	private static SheetFunction rounding(RoundingMode mode) {
+		return (args, context) -> {
+			Value number = numberAt(args, 0);
+			if (!(number instanceof Value.Numeric(BigDecimal n))) {
+				return number;
+			}
+			Value digits = numberAt(args, 1);
+			if (!(digits instanceof Value.Numeric(BigDecimal d))) {
+				return digits;
+			}
+			return roundTo(n, d, mode, context.mathContext());
+		};
+	}
+
+	/**
+	 * 桁数が極端に大きくても小さくても、巨大な数を作らずに丸めます。
+	 */
+	private static Value roundTo(BigDecimal n, BigDecimal digits, RoundingMode mode, MathContext mc) {
+		// 丸める桁がない
+		if (n.signum() == 0 || digits.compareTo(BigDecimal.valueOf(n.scale())) >= 0) {
+			return new Value.Numeric(n.round(mc));
+		}
+		// n の絶対値は 10 の integerDigits 乗より小さい。丸める位がそれより2桁以上大きければ、四捨五入しても0になる
+		long integerDigits = (long) n.precision() - n.scale();
+		BigDecimal result;
+		if (digits.negate().compareTo(BigDecimal.valueOf(integerDigits + 1)) > 0) {
+			if (mode != RoundingMode.UP) {
+				return Evaluator.ZERO;
+			}
+			if (digits.compareTo(BigDecimal.valueOf(-MAX_EXPONENT - 1L)) <= 0) {
+				return Evaluator.INVALID_NUMBER;
+			}
+			result = BigDecimal.valueOf(n.signum(), digits.intValue());
+		} else {
+			result = n.setScale(digits.intValue(), mode);
+		}
+		// 1.2E+3 ではなく 1200 の形にする
+		if (result.scale() < 0 && result.scale() >= -MAX_EXPONENT) {
+			result = result.setScale(0);
+		}
+		return new Value.Numeric(result.round(mc));
 	}
 
 	/**

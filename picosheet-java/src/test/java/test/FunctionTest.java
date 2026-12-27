@@ -17,6 +17,9 @@
 package test;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.time.LocalDate;
 
 import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
@@ -44,6 +47,38 @@ public class FunctionTest extends TestCase {
 		assertEquals(Cell.CellStatus.CALCULATED, cell.getStatus());
 		assertTrue(cell.getValue() instanceof Value.Error);
 		assertEquals(ErrorKind.INVALID_FORMULA, cell.getValue().asErrorKind());
+	}
+
+	/**
+	 * COUNT・COUNTA はエラーを受け取るが、自分自身を参照すれば循環参照のエラーになる
+	 */
+	public void testCountCircularReference() {
+		for (String name : new String[] { "COUNT", "COUNTA" }) {
+			cell.setFormula(name + "(targetCell)");
+			assertEquals(name, ErrorKind.CIRCULAR_REFERENCE, cell.getValue().asErrorKind());
+		}
+	}
+
+	/**
+	 * グループの日時の最大を、日時のまま比べて使える。シートの丸め方は ROUND に影響しない
+	 */
+	public void testNewFunctionsOnSheet() {
+		sheet.addCell("d1").setDateValue(LocalDate.of(2026, 5, 1));
+		sheet.addCell("d2").setDateValue(LocalDate.of(2026, 7, 1));
+		sheet.addGroup("dates@").addCell("d1");
+		sheet.getGroup("dates@").addCell("d2");
+		cell.setFormula("MAX(dates@)");
+		assertEquals("2026-07-01T00:00:00.000", cell.getValueString());
+		cell.setFormula("MAX(dates@)=d2");
+		assertTrue(cell.getValue().asBoolean());
+		sheet.setMathContext(new MathContext(16, RoundingMode.DOWN));
+		cell.setFormula("ROUND(1250,-2)");
+		assertEquals("1300", cell.getValueString());
+		// 後から値を変えると再計算される
+		cell.setFormula("COUNT(dates@)");
+		assertEquals("2", cell.getValueString());
+		sheet.getCell("d2").setValue("");
+		assertEquals("1", cell.getValueString());
 	}
 
 	public void testFunctionNameCharacterCase() {

@@ -18,6 +18,7 @@ package com.nissy_ki_chi.picosheet.internal;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -121,7 +122,8 @@ public class BuiltinFunctionsTest extends TestCase {
 	public void testRegistered() {
 		FunctionTable functions = FunctionTable.withBuiltins();
 		for (String name : List.of("SUM", "AVERAGE", "ABS", "INT", "MOD", "SQRT", "PI", "RADIANS", "DEGREES",
-				"SIN", "COS", "TAN", "AND", "OR", "NOT", "IF", "IFERROR", "IFNA", "CHOOSE")) {
+				"SIN", "COS", "TAN", "AND", "OR", "NOT", "IF", "IFERROR", "IFNA", "CHOOSE",
+				"MAX", "MIN", "COUNT", "COUNTA", "ROUND", "ROUNDUP", "ROUNDDOWN")) {
 			assertTrue(name, functions.contains(name));
 		}
 	}
@@ -145,6 +147,154 @@ public class BuiltinFunctionsTest extends TestCase {
 		// セル1つの参照も範囲として扱う
 		_cells.put("b", bool(true));
 		assertError(ErrorKind.DIVIDE_BY_ZERO, "AVERAGE(b)");
+	}
+
+	private static Value date(int month, int day) {
+		return new Value.DateTime(LocalDateTime.of(2026, month, day, 0, 0));
+	}
+
+	/**
+	 * SUM・AVERAGE: 範囲の中の日時は無視し、直接書いた日時は #VALUE!
+	 */
+	public void testSumAndAverageWithDateTime() {
+		putTable("t#", num("10"), date(5, 1), num("20"), date(6, 1));
+		assertNumber("30", "SUM(t#)");
+		assertNumber("15", "AVERAGE(t#)");
+		assertError(ErrorKind.WRONG_VALUE, "SUM(DATE \"2026-05-01\")");
+	}
+
+	/**
+	 * MAX・MIN: 数値
+	 */
+	public void testMaxAndMin() {
+		assertNumber("3", "MAX(1,3,2)");
+		assertNumber("1", "MIN(3,1,2)");
+		assertNumber("-1", "MAX(-3,-1)");
+		assertNumber("5", "MAX(\"5\",TRUE)");
+		assertNumber("1", "MIN(\"5\",TRUE)");
+		assertError(ErrorKind.WRONG_VALUE, "MAX(\"a\",1)");
+		assertError(ErrorKind.WRONG_VALUE, "MAX()");
+		assertError(ErrorKind.DIVIDE_BY_ZERO, "MIN(1,1/0)");
+		// 範囲の中の文字列・論理値・空は無視する
+		putTable("t#", num("-5"), text("100"), bool(true), new Value.Empty());
+		assertNumber("-5", "MAX(t#)");
+		assertNumber("-5", "MIN(t#)");
+		// 比べる値がなければ 0
+		putTable("s#", text("a"), text("b"), bool(true), new Value.Empty());
+		assertNumber("0", "MAX(s#)");
+		assertNumber("0", "MIN(s#)");
+		// 範囲の中のエラーは結果になる
+		putTable("e#", num("1"), new Value.Error(ErrorKind.INVALID_NUMBER), num("2"), num("3"));
+		assertError(ErrorKind.INVALID_NUMBER, "MAX(e#)");
+		// IF が返した空は無視する
+		_cells.put("empty", new Value.Empty());
+		assertNumber("-1", "MAX(-1,IF(TRUE,empty))");
+	}
+
+	/**
+	 * MAX・MIN: 日時だけなら日時を返し、数値と混ざれば #VALUE!
+	 */
+	public void testMaxAndMinWithDateTime() {
+		putTable("d#", date(5, 1), date(7, 1), new Value.Empty(), text("未定"));
+		assertEquals(date(7, 1), eval("MAX(d#)"));
+		assertEquals(date(5, 1), eval("MIN(d#)"));
+		assertEquals(date(8, 1), eval("MAX(d#,DATE \"2026-08-01\")"));
+		putTable("m#", date(5, 1), num("1"), new Value.Empty(), new Value.Empty());
+		for (String formula : List.of("MAX(m#)", "MIN(m#)", "MAX(d#,1)")) {
+			Value value = eval(formula);
+			assertTrue(formula + " : " + value, value instanceof Value.Error);
+			assertEquals(formula, ErrorKind.WRONG_VALUE, value.asErrorKind());
+		}
+	}
+
+	/**
+	 * COUNT: 数値と日時を数え、エラーは無視する
+	 */
+	public void testCount() {
+		assertNumber("3", "COUNT(1,\"2\",TRUE,\"a\")");
+		assertNumber("1", "COUNT(1/0,5)");
+		assertNumber("1", "COUNT(DATE \"2026-05-01\")");
+		assertError(ErrorKind.WRONG_VALUE, "COUNT()");
+		putTable("t#", num("1"), text("2"), bool(true), date(5, 1));
+		assertNumber("2", "COUNT(t#)");
+		putTable("e#", num("1"), new Value.Error(ErrorKind.INVALID_NUMBER), new Value.Empty(), num("0"));
+		assertNumber("2", "COUNT(e#)");
+		assertNumber("4", "COUNT(t#,e#)");
+		// 見つからない範囲もエラーの値1つなので数えない(Excel と同じ)
+		assertNumber("0", "COUNT(nothing#)");
+		_cells.put("empty", new Value.Empty());
+		assertNumber("0", "COUNT(empty,IF(TRUE,empty))");
+	}
+
+	/**
+	 * COUNTA: 空でない値を数える。エラーと長さ0の文字列も数える
+	 */
+	public void testCountA() {
+		assertNumber("4", "COUNTA(1,\"\",TRUE,1/0)");
+		putTable("t#", num("1"), text(""), new Value.Error(ErrorKind.INVALID_NUMBER), new Value.Empty());
+		assertNumber("3", "COUNTA(t#)");
+		assertNumber("1", "COUNTA(nothing#)");
+		_cells.put("empty", new Value.Empty());
+		assertNumber("0", "COUNTA(empty,IF(TRUE,empty))");
+	}
+
+	/**
+	 * ROUND: 0から遠いほうへの四捨五入。シートの丸め方は使わない
+	 */
+	public void testRound() {
+		assertNumber("3", "ROUND(2.5,0)");
+		assertNumber("-3", "ROUND(-2.5,0)");
+		assertNumber("2.35", "ROUND(2.345,2)");
+		assertNumber("1.01", "ROUND(1.005,2)");
+		assertNumber("2.3", "ROUND(2.345,1.9)");
+		assertNumber("2", "ROUND(2.345,-0.9)");
+		assertNumber("1", "ROUND(0.7,-0.5)");
+		assertNumber("1200", "ROUND(1234,-2)");
+		assertNumber("100", "ROUND(50,-2)");
+		assertNumber("0", "ROUND(49,-2)");
+		assertNumber("0", "ROUND(99,-3)");
+		assertNumber("0", "ROUND(99,-4)");
+		assertNumber("2", "ROUND(\"1.5\",FALSE)");
+		assertError(ErrorKind.WRONG_VALUE, "ROUND(1.5)");
+		assertError(ErrorKind.WRONG_VALUE, "ROUND(\"a\",0)");
+		assertError(ErrorKind.WRONG_VALUE, "ROUND(1,\"a\")");
+		assertError(ErrorKind.WRONG_VALUE, "ROUND(DATE \"2026-05-01\",0)");
+		assertError(ErrorKind.DIVIDE_BY_ZERO, "ROUND(1/0,0)");
+		// 指数表記にならない
+		assertText("1200", "\"\"&ROUND(1234,-2)");
+		assertEquals("1200", ((Value.Numeric) eval("ROUND(1234,-2)")).value().toString());
+	}
+
+	/**
+	 * ROUNDUP は0から遠いほうへ、ROUNDDOWN は0に近いほうへ丸める
+	 */
+	public void testRoundUpAndDown() {
+		assertNumber("3", "ROUNDUP(2.1,0)");
+		assertNumber("-3", "ROUNDUP(-2.1,0)");
+		assertNumber("2", "ROUNDUP(2,0)");
+		assertNumber("1300", "ROUNDUP(1201,-2)");
+		assertNumber("100000", "ROUNDUP(1,-5)");
+		assertNumber("-100000", "ROUNDUP(-1,-5)");
+		assertNumber("0", "ROUNDUP(0,-5)");
+		assertNumber("1", "ROUNDUP(0.3,-0.5)");
+		assertNumber("2", "ROUNDDOWN(2.9,0)");
+		assertNumber("-2", "ROUNDDOWN(-2.9,0)");
+		assertNumber("2.34", "ROUNDDOWN(2.349,2)");
+		assertNumber("1200", "ROUNDDOWN(1299,-2)");
+		assertNumber("0", "ROUNDDOWN(99,-5)");
+	}
+
+	/**
+	 * 極端な桁数でも、時間とメモリーを使いすぎない
+	 */
+	public void testRoundWithExtremeDigits() {
+		assertNumber("1.5", "ROUND(1.5,1000000000)");
+		assertNumber("1.5", "ROUND(1.5,10^30)");
+		assertNumber("0", "ROUND(1.5,-1000000000)");
+		assertNumber("0", "ROUNDDOWN(1.5,-(10^30))");
+		assertNumber("1E308", "ROUNDUP(1.5,-308)");
+		assertError(ErrorKind.INVALID_NUMBER, "ROUNDUP(1.5,-309)");
+		assertError(ErrorKind.INVALID_NUMBER, "ROUNDUP(1.5,-(10^30))");
 	}
 
 	/**

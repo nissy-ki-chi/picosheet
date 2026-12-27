@@ -30,7 +30,7 @@
 | # | 種類 | 内容 | 関係する箇所 |
 |---|---|---|---|
 | 45 | 仕様 | 別のシートのセルをグループに入れられない。テキスト形式では書けると決めた（DESIGN.md 5.4）が、今は誤りにしている | `Group.addCell`、`TextReader` |
-| 20 | 機能 | `ROUND`、`MAX`、`MIN`、`COUNT`、`VLOOKUP` などの関数がない | `BuiltinFunctions` |
+| 20 | 機能 | `SUMIF`、`COUNTIF`、`VLOOKUP`、`INDEX`、`MATCH`、`DATE`、`YEAR`、`EDATE`、`EOMONTH`、`ISBLANK` などの関数がない（`ROUND`・`MAX`・`COUNT` など7個は 2026-12-27 に作った）。[EXCEL_COMPATIBILITY.md](EXCEL_COMPATIBILITY.md) の方針に従い、よく使うものから足す | `BuiltinFunctions` |
 | 23 | 仕様 | 桁の大きい数を `getValueString()` で取り出すと、指数表記になる。`&` で文字列にしたとき（1.2 の「数値を文字列にしたとき」）と形が違う（2026-12-06 に再確認） | `setNumberValue(new BigDecimal("1234567890123456789"))` → `"1.234567890123457E+18"`（桁も16桁に丸められている）。`10^20` → `"1.000000000000000E+20"`（`10^20&""` は `"100000000000000000000"`） | `Cell.getValueString`、`Cell.setNumberValue` |
 | 28 | 仕様 | `Sheet.getCells()` と `getCellNames()` にテーブルの中のセルが含まれない。シートの全セルを調べるには、テーブルを別に回す必要がある | `Sheet`、`Table` |
 | 41 | 機能 | 書式（表示の形）の機能がない。日時はいつも `2026-05-10T00:00:00.000` の形になり、`DD-MM-YYYY` などで表示したり読んだりできない | DESIGN.md 4.7 |
@@ -47,6 +47,7 @@
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | 旧 #32 |
 
 ## 対応済み
+- `SUM` と `AVERAGE` が範囲の中の日時を無視することの検討（旧 #48、2026-12-27）。日時の合計にはほとんど意味がないので、今の動きを仕様とした（EXCEL_COMPATIBILITY.md 1.2、2.1）
 - AIエージェントが計算の道具として使うための入出力がなかった問題（旧 #39、旧 #5、旧 #8。DESIGN.md 5章）。定義の読み込み `TextReader`（2026-12-23）、入力値だけの読み込み `readValues` と結果を JSON にする `JsonWriter`（2026-12-26）、定義の書き出し `TextWriter`（2026-12-27）を作った（`TextReaderTest`、`JsonWriterTest`、`TextWriterTest`）
 - 値を1つ入れるたびに再計算し、止める手段がブック全体のフラグしかなかった問題（旧 #32、2026-12-24。DESIGN.md 3.19）。`Book.setValues(Map)` と `Sheet.setValues(Map)` を作り、すでにあるセルに値をまとめて入れて、依存するセルだけを1回で再計算するようにした。誤りが1つでもあれば何も変えず、`InvalidValuesException` ですべて知らせる（`SetValuesTest`）
 - セルを空にしても、そのセルを参照しているセルが再計算されない不具合（旧 #46、2026-12-23）。`setValue("")` でセルのタイプが残る不具合も直した（`CellTest.testEmptyValueRecalculates`、`testEmptyValueOnFormulaCell`）
