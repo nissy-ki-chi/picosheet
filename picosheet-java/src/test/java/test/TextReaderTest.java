@@ -80,6 +80,26 @@ public class TextReaderTest extends TestCase {
 	}
 
 	/**
+	 * テーブルを使う検索と条件付きの集計、日付の関数を書けること
+	 */
+	public void testLookupAndDateFunctions() throws TextReadException {
+		Book book = read("""
+				sheet main
+				  rates# =
+				    | 0      | 500 |
+				    | 10000  | 300 |
+				    | 30000  | 0   |
+				  amount = 12000
+				  fee    = VLOOKUP(amount, rates#, 2)
+				  high   = SUMIF(rates#RxC1, ">=10000", rates#RxC2)
+				  due    = EOMONTH(DATE(2026, 1, 31), 1)
+				""");
+		assertEquals("300", value(book, "main!fee"));
+		assertEquals("300", value(book, "main!high"));
+		assertEquals("2026-02-28T00:00:00.000", value(book, "main!due"));
+	}
+
+	/**
 	 * 設計メモの例(DESIGN.md 5.2)を読めること
 	 */
 	public void testDesignExample() throws TextReadException {

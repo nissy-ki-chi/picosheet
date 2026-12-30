@@ -170,7 +170,7 @@ public interface FunctionContext {
 |---|---|---|
 | `SUM`・`COUNT` など、順序で結果が変わらない | 使える | 使える |
 | `TEXTJOIN` など、順序で結果の並びが変わる | 行ごとの順 | 使えるが、並びは決まらない |
-| `SUMIF` の `sum_range`・`VLOOKUP`・`MATCH` など、位置に意味がある | 使える | `#VALUE!` |
+| `SUMIF` の `sum_range`・`VLOOKUP`・`MATCH` など、位置に意味がある | 使える | `#VALUE!`（2026-12-31：`sum_range` を省いた `SUMIF` は位置に意味がないので、グループも使えるようにした） |
 | 範囲に種類の違うエラーが複数ある | 行ごとの順で最初のエラー | どのエラーが返るかは決まらない |
 
 **登録**
@@ -183,8 +183,8 @@ public interface FunctionContext {
 | 種類 | 受け付けるもの | 例 |
 |---|---|---|
 | 値 | `Single` | `SQRT` の引数、`SUMIF` の `criteria` |
-| テーブルの範囲 | `Area` | `SUMIF` の `range`・`sum_range`、`VLOOKUP` の表 |
-| 範囲 | `Area` か `Bag` | `COUNTIF` の `range` |
+| テーブルの範囲 | `Area` | `SUMIF` の `sum_range`、`VLOOKUP` の表 |
+| 範囲 | `Area` か `Bag` | `SUMIF`・`COUNTIF` の `range` |
 | 何でも | `Single`・`Area`・`Bag` | `SUM`・`COUNT` の引数 |
 
 - 種類が合わなければ、関数を呼ばずに `#VALUE!` にする（値の位置に範囲、テーブルの範囲の位置にグループ、など）。関数は、指定した種類の引数だけを受け取る。
@@ -520,7 +520,7 @@ while (!stack.isEmpty()) {
 
 | Excel での使い方 | Picosheet での書き方 |
 |---|---|
-| `INT(dt)`・`MOD(dt,1)` で日付の部分・時刻の部分を取り出す | 日付の関数（`YEAR`・`HOUR` など。#20）で作る |
+| `INT(dt)`・`MOD(dt,1)` で日付の部分・時刻の部分を取り出す | 日付の関数で取り出す（`YEAR`・`MONTH`・`DAY` は 2026-12-31 に作った。`HOUR` などはまだない） |
 | `(end-start)*24` で時間にする | `end-start` が数値になるので、そのまま書ける |
 | `MAX`・`MIN` に日付を渡す | 日時を返す（2026-12-27 に実装）。数値として扱うより良い |
 | `日付+日付`、`d > 45000` | 意味がないか読みにくい。エラーにして誤りに気づけるようにする |

@@ -28,12 +28,12 @@ public enum ParameterKind {
 	VALUE,
 
 	/**
-	 * テーブルの範囲(Argument.Area)。SUMIF の range、VLOOKUP の表など
+	 * テーブルの範囲(Argument.Area)。SUMIF の sum_range、VLOOKUP の表など
 	 */
 	AREA,
 
 	/**
-	 * テーブルの範囲かグループ(Argument.Area か Argument.Bag)。COUNTIF の range など
+	 * テーブルの範囲かグループ(Argument.Area か Argument.Bag)。SUMIF、COUNTIF の range など
 	 */
 	RANGE,
 

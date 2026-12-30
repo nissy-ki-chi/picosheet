@@ -539,7 +539,7 @@ public final class Evaluator {
 	/**
 	 * 2つの値を比べます。エラーと、日時と数値の組は渡されない前提です。
 	 */
-	private static int compare(Value left, Value right) {
+	static int compare(Value left, Value right) {
 		if (left instanceof Value.Empty && right instanceof Value.Empty) {
 			return 0;
 		}
@@ -611,7 +611,7 @@ public final class Evaluator {
 		};
 	}
 
-	private static Value parseNumber(String text) {
+	static Value parseNumber(String text) {
 		try {
 			return new Value.Numeric(new BigDecimal(text.strip()));
 		} catch (NumberFormatException e) {

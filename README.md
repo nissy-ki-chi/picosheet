@@ -33,7 +33,7 @@ The formula syntax, the available functions, the differences from Excel, and how
 ## Status
 
 Development has just restarted, and the current version is `0.2.0-SNAPSHOT`. It is not yet published to Maven Central.
-There are only a few functions so far (26, including `SUM`, `AVERAGE` and `IF`), and there are known bugs. Open bugs and specifications under discussion are listed in [TODO.md](picosheet-java/TODO.md) (in Japanese).
+Only commonly used functions are available so far (41, including `SUM`, `IF` and `VLOOKUP`), and there are known bugs. Open bugs and specifications under discussion are listed in [TODO.md](picosheet-java/TODO.md) (in Japanese).
 
 ## Requirements
 

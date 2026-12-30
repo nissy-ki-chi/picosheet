@@ -19,9 +19,13 @@ package com.nissy_ki_chi.picosheet.internal;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Iterator;
 import java.util.List;
 import java.util.function.DoubleUnaryOperator;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.function.UnaryOperator;
 
 import com.nissy_ki_chi.picosheet.Argument;
@@ -50,6 +54,14 @@ final class BuiltinFunctions {
 	 */
 	private static final int MAX_EXPONENT = 308;
 
+	/**
+	 * 日付の関数が受け取る月数と日数の上限です。扱える日時の範囲(1万年)の日数より大きくします。
+	 */
+	private static final BigDecimal MAX_DATE_AMOUNT = BigDecimal.valueOf(10_000_000);
+
+	private static final Value.Error DATE_TIME_NEEDED = new Value.Error(Value.ErrorKind.WRONG_VALUE,
+			"A date-time is needed");
+
 	private static final Value.Error MIXED_WITH_DATE_TIME = new Value.Error(Value.ErrorKind.WRONG_VALUE,
 			"Numbers and date-times cannot be compared");
 
@@ -60,6 +72,7 @@ final class BuiltinFunctions {
 		FunctionSpec values = FunctionSpec.of(ParameterKind.ANY).withRepeated(ParameterKind.ANY);
 		FunctionSpec oneValue = FunctionSpec.of(ParameterKind.VALUE);
 		FunctionSpec twoValues = FunctionSpec.of(ParameterKind.VALUE, ParameterKind.VALUE);
+		FunctionSpec oneValueOrError = oneValue.acceptingErrors();
 
 		// 集計
 		register(registry, "SUM", values, BuiltinFunctions::sum);
@@ -68,6 +81,18 @@ final class BuiltinFunctions {
 		register(registry, "MIN", values, (args, context) -> extreme(args, context, -1));
 		register(registry, "COUNT", values.acceptingErrors(), BuiltinFunctions::count);
 		register(registry, "COUNTA", values.acceptingErrors(), BuiltinFunctions::countA);
+		register(registry, "SUMIF", FunctionSpec.of(ParameterKind.RANGE, ParameterKind.VALUE)
+				.withOptional(ParameterKind.AREA).acceptingErrors(), BuiltinFunctions::sumIf);
+		register(registry, "COUNTIF", FunctionSpec.of(ParameterKind.RANGE, ParameterKind.VALUE)
+				.acceptingErrors(), BuiltinFunctions::countIf);
+
+		// 検索
+		register(registry, "VLOOKUP", FunctionSpec.of(ParameterKind.VALUE, ParameterKind.AREA, ParameterKind.VALUE)
+				.withOptional(ParameterKind.VALUE).acceptingErrors(), LookupFunctions::vlookup);
+		register(registry, "MATCH", FunctionSpec.of(ParameterKind.VALUE, ParameterKind.AREA)
+				.withOptional(ParameterKind.VALUE).acceptingErrors(), LookupFunctions::match);
+		register(registry, "INDEX", FunctionSpec.of(ParameterKind.AREA, ParameterKind.VALUE)
+				.withOptional(ParameterKind.VALUE).acceptingErrors(), LookupFunctions::index);
 
 		// 数値
 		register(registry, "ABS", oneValue, unary(BigDecimal::abs));
@@ -83,6 +108,23 @@ final class BuiltinFunctions {
 		register(registry, "SIN", oneValue, viaDouble(Math::sin));
 		register(registry, "COS", oneValue, viaDouble(Math::cos));
 		register(registry, "TAN", oneValue, viaDouble(Math::tan));
+
+		// 日時
+		register(registry, "DATE", FunctionSpec.of(ParameterKind.VALUE, ParameterKind.VALUE, ParameterKind.VALUE),
+				BuiltinFunctions::date);
+		register(registry, "YEAR", oneValue, datePart(LocalDateTime::getYear));
+		register(registry, "MONTH", oneValue, datePart(LocalDateTime::getMonthValue));
+		register(registry, "DAY", oneValue, datePart(LocalDateTime::getDayOfMonth));
+		register(registry, "EDATE", twoValues, (args, context) -> addMonths(args, false));
+		register(registry, "EOMONTH", twoValues, (args, context) -> addMonths(args, true));
+
+		// 判定
+		register(registry, "ISBLANK", oneValueOrError, test(value -> value instanceof Value.Empty));
+		register(registry, "ISERROR", oneValueOrError, test(value -> value instanceof Value.Error));
+		// 日時も TRUE にする(Excel と同じ。日時だけを調べるのは ISDATE)
+		register(registry, "ISNUMBER", oneValueOrError,
+				test(value -> value instanceof Value.Numeric || value instanceof Value.DateTime));
+		register(registry, "ISDATE", oneValueOrError, test(value -> value instanceof Value.DateTime));
 
 		// 論理
 		register(registry, "AND", values, (args, context) -> logical(args, true));
@@ -279,6 +321,140 @@ final class BuiltinFunctions {
 			}
 		}
 		return new Value.Numeric(BigDecimal.valueOf(count));
+	}
+
+	/**
+	 * SUMIF(範囲, 条件, [合計する範囲])<br>
+	 * 条件に合う位置の数値を足します。合計する範囲を省くと、範囲そのものを足します。
+	 * 条件に合わない位置のエラーは無視し、足す値がエラーならそのエラーを返します。
+	 * 合計する範囲を書くなら、範囲も並びのあるテーブルの範囲で、大きさが同じでなければ #VALUE! にします。
+	 */
+	static Value sumIf(List<Argument> args, FunctionContext context) {
+		Value criteria = ((Argument.Single) args.get(1)).value();
+		if (criteria instanceof Value.Error) {
+			return criteria;
+		}
+		Argument range = args.get(0);
+		Argument sumRange = args.size() > 2 ? args.get(2) : range;
+		if (args.size() > 2) {
+			Argument.Area sumArea = (Argument.Area) sumRange;
+			if (!(range instanceof Argument.Area area)) {
+				return new Value.Error(Value.ErrorKind.WRONG_VALUE, "A group has no order; SUMIF with a sum range needs a table range");
+			}
+			if (area.rows() != sumArea.rows() || area.columns() != sumArea.columns()) {
+				return new Value.Error(Value.ErrorKind.WRONG_VALUE, "The range and the sum range of SUMIF must have the same size");
+			}
+		}
+		Predicate<Value> condition = Criteria.of(criteria);
+		BigDecimal total = BigDecimal.ZERO;
+		Iterator<Value> addends = Evaluator.valuesOf(sumRange).iterator();
+		for (Value value : Evaluator.valuesOf(range)) {
+			Value addend = addends.next();
+			if (!condition.test(value)) {
+				continue;
+			}
+			if (addend instanceof Value.Error) {
+				return addend;
+			}
+			if (addend instanceof Value.Numeric(BigDecimal n)) {
+				total = total.add(n, context.mathContext());
+			}
+		}
+		return new Value.Numeric(total);
+	}
+
+	/**
+	 * COUNTIF(範囲, 条件)<br>
+	 * 条件に合う値の個数を返します。
+	 */
+	static Value countIf(List<Argument> args, FunctionContext context) {
+		Value criteria = ((Argument.Single) args.get(1)).value();
+		if (criteria instanceof Value.Error) {
+			return criteria;
+		}
+		Predicate<Value> condition = Criteria.of(criteria);
+		long count = 0;
+		for (Value value : Evaluator.valuesOf(args.get(0))) {
+			if (condition.test(value)) {
+				count++;
+			}
+		}
+		return new Value.Numeric(BigDecimal.valueOf(count));
+	}
+
+	/**
+	 * DATE(年, 月, 日)<br>
+	 * 小数は小さいほうの整数にします。月と日は、範囲を外れたら前後の年や月に繰り越します。
+	 * 年が 0 から 1899 なら 1900 を足します。
+	 */
+	static Value date(List<Argument> args, FunctionContext context) {
+		long[] parts = new long[3];
+		for (int i = 0; i < parts.length; i++) {
+			Value number = numberAt(args, i);
+			if (!(number instanceof Value.Numeric(BigDecimal n))) {
+				return number;
+			}
+			if (n.abs().compareTo(MAX_DATE_AMOUNT) > 0) {
+				return Evaluator.INVALID_NUMBER;
+			}
+			// 小さいほうの整数にする(longValue は0に近いほうへ切り捨てる)
+			parts[i] = n.longValue();
+			if (n.compareTo(BigDecimal.valueOf(parts[i])) < 0) {
+				parts[i]--;
+			}
+		}
+		long year = parts[0];
+		if (year < 0 || 9999 < year) {
+			return Evaluator.INVALID_NUMBER;
+		}
+		if (year < 1900) {
+			year += 1900;
+		}
+		return dateTimeOf(LocalDate.of((int) year, 1, 1).plusMonths(parts[1] - 1).plusDays(parts[2] - 1));
+	}
+
+	/**
+	 * YEAR・MONTH・DAY を作ります。日時でなければ #VALUE! にします。空のセルも、入れ忘れに気づけるようにエラーにします。
+	 */
+	private static SheetFunction datePart(ToIntFunction<LocalDateTime> part) {
+		return (args, context) -> ((Argument.Single) args.get(0)).value() instanceof Value.DateTime(LocalDateTime d)
+				? new Value.Numeric(BigDecimal.valueOf(part.applyAsInt(d)))
+				: DATE_TIME_NEEDED;
+	}
+
+	/**
+	 * EDATE(日時, 月数) と EOMONTH(日時, 月数)<br>
+	 * 月数の小数部分は切り捨てます。結果はいつも0時です。EDATE は、同じ日がなければ月末にします。
+	 */
+	private static Value addMonths(List<Argument> args, boolean endOfMonth) {
+		if (!(((Argument.Single) args.get(0)).value() instanceof Value.DateTime(LocalDateTime d))) {
+			return DATE_TIME_NEEDED;
+		}
+		if (((Argument.Single) args.get(1)).value() instanceof Value.Bool) {
+			// ほかの関数と違い、論理値は受け付けない(Excel と同じ)
+			return Evaluator.WRONG_VALUE;
+		}
+		Value months = numberAt(args, 1);
+		if (!(months instanceof Value.Numeric(BigDecimal n))) {
+			return months;
+		}
+		if (n.abs().compareTo(MAX_DATE_AMOUNT) > 0) {
+			return Evaluator.INVALID_NUMBER;
+		}
+		LocalDate result = d.toLocalDate().plusMonths(n.longValue());
+		return dateTimeOf(endOfMonth ? result.withDayOfMonth(result.lengthOfMonth()) : result);
+	}
+
+	private static Value dateTimeOf(LocalDate date) {
+		LocalDateTime dateTime = date.atStartOfDay();
+		return DateTimes.isInRange(dateTime) ? new Value.DateTime(dateTime) : Evaluator.INVALID_NUMBER;
+	}
+
+	/**
+	 * 値1つを調べて論理値を返す関数を作ります。エラーを受け取る関数として登録してください。
+	 */
+	private static SheetFunction test(Predicate<Value> condition) {
+		return (args, context) -> new Value.Bool(condition.test(((Argument.Single) args.get(0)).value()));
 	}
 
 	/**

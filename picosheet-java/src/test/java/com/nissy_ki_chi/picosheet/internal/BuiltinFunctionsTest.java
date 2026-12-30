@@ -123,7 +123,9 @@ public class BuiltinFunctionsTest extends TestCase {
 		FunctionTable functions = FunctionTable.withBuiltins();
 		for (String name : List.of("SUM", "AVERAGE", "ABS", "INT", "MOD", "SQRT", "PI", "RADIANS", "DEGREES",
 				"SIN", "COS", "TAN", "AND", "OR", "NOT", "IF", "IFERROR", "IFNA", "CHOOSE",
-				"MAX", "MIN", "COUNT", "COUNTA", "ROUND", "ROUNDUP", "ROUNDDOWN")) {
+				"MAX", "MIN", "COUNT", "COUNTA", "ROUND", "ROUNDUP", "ROUNDDOWN",
+				"SUMIF", "COUNTIF", "VLOOKUP", "MATCH", "INDEX", "DATE", "YEAR", "MONTH", "DAY", "EDATE", "EOMONTH",
+				"ISBLANK", "ISERROR", "ISNUMBER", "ISDATE")) {
 			assertTrue(name, functions.contains(name));
 		}
 	}

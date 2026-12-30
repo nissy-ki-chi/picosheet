@@ -81,6 +81,20 @@ public class FunctionTest extends TestCase {
 		assertEquals("1", cell.getValueString());
 	}
 
+	/**
+	 * 空のセルを参照するだけの式は空のまま(Excel では 0)。日付の計算の結果は日時になる
+	 */
+	public void testBlankAndDateOnSheet() {
+		sheet.addCell("a");
+		sheet.addCell("b").setFormula("a");
+		cell.setFormula("ISBLANK(b)");
+		assertTrue(cell.getValue().asBoolean());
+		sheet.getCell("a").setValue("2026-01-15");
+		assertFalse(cell.getValue().asBoolean());
+		cell.setFormula("EOMONTH(b,1)");
+		assertEquals("2026-02-28T00:00:00.000", cell.getValueString());
+	}
+
 	public void testFunctionNameCharacterCase() {
 		cell.setFormula("SUM(1, 2, 3)");
 		assertEquals(new BigDecimal(1 + 2 + 3), cell.getValue().asNumber());
