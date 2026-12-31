@@ -157,7 +157,35 @@ public class EvaluatorTest extends TestCase {
 		assertNumber("1", "5^0");
 		assertError(ErrorKind.INVALID_NUMBER, "0^0");
 		assertError(ErrorKind.DIVIDE_BY_ZERO, "0^-1");
-		assertError(ErrorKind.INVALID_NUMBER, "(-8)^(1/3)");
+		assertNumber("0", "0^0.5");
+		assertError(ErrorKind.DIVIDE_BY_ZERO, "0^-0.5");
+		// Excel は、指数が 1/奇数 のときだけ負の数の根を求める
+		assertNumber("-2", "(-8)^(1/3)");
+		assertNumber("-0.5", "(-8)^(-1/3)");
+		assertNumber("-2", "(-32)^0.2");
+		assertError(ErrorKind.INVALID_NUMBER, "(-8)^(2/3)");
+		assertError(ErrorKind.INVALID_NUMBER, "(-8)^0.5");
+		// 値の形。整数は指数表記にならない
+		assertText("2", "4^0.5&\"\"");
+		assertEquals("100", ((Value.Numeric) eval("10000^0.5")).value().toString());
+	}
+
+	/**
+	 * 整数でない指数でも、シートの有効桁数で計算すること(#18)
+	 */
+	public void testPowerPrecision() {
+		MathContext mc = MathContext.DECIMAL128;
+		assertEquals(eval("SQRT(2)", mc), eval("2^0.5", mc));
+		assertNumber("1.414213562373095", "2^0.5");
+		// 割り切れない指数も、元の分数として計算する
+		assertNumber("4", "64^(1/3)");
+		assertNumber("5", "125^(1/3)");
+		assertNumber("10", "1000^(1/3)");
+		// 有効桁数が0なら、割り切れる値だけを返す(SQRT(2) や 1/3 と同じ)
+		assertEquals(new Value.Error(ErrorKind.INVALID_NUMBER), eval("2^0.5", MathContext.UNLIMITED));
+		assertEquals(new Value.Error(ErrorKind.INVALID_NUMBER), eval("3^-1", MathContext.UNLIMITED));
+		assertEquals("2", ((Value.Numeric) eval("4^0.5", MathContext.UNLIMITED)).value().toString());
+		assertEquals("0.5", ((Value.Numeric) eval("2^-1", MathContext.UNLIMITED)).value().toString());
 	}
 
 	/**

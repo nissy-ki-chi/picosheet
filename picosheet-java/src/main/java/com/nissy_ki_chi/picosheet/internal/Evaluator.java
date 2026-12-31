@@ -413,7 +413,7 @@ public final class Evaluator {
 				default -> throw new AssertionError("Not an arithmetic operator: " + operatorType);
 			};
 		} catch (ArithmeticException e) {
-			// MathContext の精度が0(無制限)で割り切れない場合や、指数が大きすぎる場合
+			// MathContext の精度が0(無制限)で割り切れない場合や、べき乗の結果が実数にならない・大きすぎる場合
 			return INVALID_NUMBER;
 		}
 	}
@@ -457,46 +457,19 @@ public final class Evaluator {
 	}
 
 	/**
-	 * べき乗を計算します。<br>
-	 * 指数が整数のときは BigDecimal のまま計算し、そうでないときは double で計算します。
+	 * べき乗を計算します(DESIGN.md 3.23)。<br>
+	 * 結果が実数にならない場合などの ArithmeticException は、呼び出し側で #NUM! にします。
 	 */
 	private Value power(BigDecimal base, BigDecimal exponent) {
 		if (base.signum() == 0) {
-			if (exponent.signum() == 0) {
-				// Excel では 0^0 は #NUM!
-				return INVALID_NUMBER;
-			}
-			if (exponent.signum() < 0) {
-				// Excel では 0 の負の数乗は #DIV/0!
-				return DIVIDE_BY_ZERO;
-			}
+			// Excel では 0^0 は #NUM!、0 の負の数乗は #DIV/0!
+			return switch (exponent.signum()) {
+				case 0 -> INVALID_NUMBER;
+				case -1 -> DIVIDE_BY_ZERO;
+				default -> new Value.Numeric(BigDecimal.ZERO);
+			};
 		}
-		if (isInteger(exponent)) {
-			try {
-				// BigDecimal.pow(int, MathContext) が受け付ける範囲は ±999999999
-				int n = exponent.intValueExact();
-				if (-999999999 <= n && n <= 999999999) {
-					return new Value.Numeric(base.pow(n, _mc));
-				}
-			} catch (ArithmeticException e) {
-				// int に収まらない指数は double で計算する
-			}
-		}
-		double result = Math.pow(base.doubleValue(), exponent.doubleValue());
-		if (Double.isNaN(result) || Double.isInfinite(result)) {
-			// 負の数の小数乗(Excel でも #NUM!)や、大きすぎる結果
-			return INVALID_NUMBER;
-		}
-		// double から作ると 4^0.5 が 2.0 になるので、末尾の0を取る(指数表記にならないよう、整数は scale を0にする)
-		BigDecimal number = BigDecimal.valueOf(result).round(_mc).stripTrailingZeros();
-		if (number.scale() < 0) {
-			number = number.setScale(0);
-		}
-		return new Value.Numeric(number);
-	}
-
-	private static boolean isInteger(BigDecimal value) {
-		return value.signum() == 0 || value.stripTrailingZeros().scale() <= 0;
+		return new Value.Numeric(Powers.power(base, exponent, _mc));
 	}
 
 	/**
