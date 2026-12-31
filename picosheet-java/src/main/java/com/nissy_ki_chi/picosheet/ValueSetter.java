@@ -30,6 +30,8 @@ import java.util.Map;
 import com.nissy_ki_chi.picosheet.Cell.CellType;
 import com.nissy_ki_chi.picosheet.InvalidValuesException.Problem;
 
+import com.nissy_ki_chi.picosheet.internal.Limits;
+
 /**
  * 値をまとめて入れてから、1回だけ再計算します(DESIGN.md 3.19)。<br>
  * すべての名前と値を確かめてからセルを変えるので、誤りがあればブックは何も変わりません。
@@ -162,7 +164,7 @@ final class ValueSetter {
 	}
 
 	private static Value numeric(BigDecimal number, MathContext mathContext) {
-		return new Value.Numeric(number.round(mathContext));
+		return new Value.Numeric(Limits.checkNumber(number.round(mathContext)));
 	}
 
 }

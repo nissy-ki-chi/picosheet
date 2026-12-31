@@ -28,6 +28,7 @@ import com.nissy_ki_chi.picosheet.internal.DateTimes;
 import com.nissy_ki_chi.picosheet.internal.Expr;
 import com.nissy_ki_chi.picosheet.internal.Formula;
 import com.nissy_ki_chi.picosheet.internal.FormulaParser;
+import com.nissy_ki_chi.picosheet.internal.Limits;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
 
 
@@ -365,11 +366,11 @@ public abstract class Cell implements Comparable<Cell> {
 	 */
 	private boolean isNumString(String numString) {
 		try {
-			new BigDecimal(numString);
+			// 大きすぎる数値は、文字列として入れる
+			return Limits.isAllowed(new BigDecimal(numString));
 		} catch (NumberFormatException nfe) {
 			return false;
 		}
-		return true;
 	}
 
 	/**
@@ -391,10 +392,11 @@ public abstract class Cell implements Comparable<Cell> {
 	 * @param number セルの値
 	 * @return このセルオブジェクトへの参照
 	 * @throws NullPointerException <code>number</code> が <code>null</code> の場合
+	 * @throws IllegalArgumentException 整数の部分か小数点以下が1万桁を超える場合(DESIGN.md 3.24)
 	 */
 	public Cell setNumberValue(BigDecimal number) {
 		// セルを変える前に、値を作っておく
-		Value value = new Value.Numeric(number.round(getSheet().getMathContext()));
+		Value value = new Value.Numeric(Limits.checkNumber(number.round(getSheet().getMathContext())));
 		// セルのタイプを数値にセット
 		this._cellType = CellType.NUMBER;
 		// このセルが行っていたセル参照をすべて削除

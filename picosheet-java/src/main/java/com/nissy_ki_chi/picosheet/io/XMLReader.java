@@ -53,6 +53,7 @@ import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
 import com.nissy_ki_chi.picosheet.internal.DateTimes;
+import com.nissy_ki_chi.picosheet.internal.Limits;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
 import com.nissy_ki_chi.picosheet.io.XMLReadException.Problem;
 
@@ -345,6 +346,8 @@ public class XMLReader {
 				Integer number = integer(text);
 				if (number == null || number < 0) {
 					addProblem(element, "'precision' must be an integer of 0 or more: '" + text + "'");
+				} else if (number > Limits.MAX_PRECISION) {
+					addProblem(element, "'precision' must be " + Limits.MAX_PRECISION + " or less: '" + text + "'");
 				} else {
 					precision = number;
 				}
@@ -490,6 +493,10 @@ public class XMLReader {
 				case "num" -> {
 					try {
 						BigDecimal number = new BigDecimal(value);
+						if (!Limits.isAllowed(number)) {
+							addProblem(element, "A number can have at most " + Limits.MAX_DIGITS + " digits on each side of the decimal point");
+							return cell -> { };
+						}
 						return cell -> cell.setNumberValue(number);
 					} catch (NumberFormatException e) {
 						addProblem(element, "Not a number: '" + text + "'");

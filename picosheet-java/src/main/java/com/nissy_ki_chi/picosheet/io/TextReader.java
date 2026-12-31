@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -46,6 +47,7 @@ import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.internal.Expr;
 import com.nissy_ki_chi.picosheet.internal.Formula;
 import com.nissy_ki_chi.picosheet.internal.FormulaParser;
+import com.nissy_ki_chi.picosheet.internal.Limits;
 import com.nissy_ki_chi.picosheet.io.TextReadException.Problem;
 
 /**
@@ -499,6 +501,9 @@ public class TextReader {
 				// 行と桁を付けて知らせるので、説明の中の式の位置は除く
 				addProblem(place.plus(invalid.position()), invalid.message().replace(" at position " + invalid.position(), ""));
 			}
+			if (literalOf(source, formula) instanceof Value.Numeric(BigDecimal number) && !Limits.isAllowed(number)) {
+				addProblem(place, "A number can have at most " + Limits.MAX_DIGITS + " digits on each side of the decimal point");
+			}
 			return new Content(source, formula, place);
 		}
 
@@ -639,6 +644,9 @@ public class TextReader {
 		private int precision(AttributeValue value) throws StatementException {
 			try {
 				int precision = Integer.parseInt(value.text());
+				if (precision > Limits.MAX_PRECISION) {
+					throw new StatementException(value.place(), "'precision' must be " + Limits.MAX_PRECISION + " or less");
+				}
 				if (precision >= 0) {
 					return precision;
 				}

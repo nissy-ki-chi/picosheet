@@ -28,7 +28,7 @@ import java.math.RoundingMode;
 final class Powers {
 
 	/**
-	 * 整数の指数と、結果の10の指数の上限です。BigDecimal.pow(int, MathContext) の上限に合わせます。
+	 * 整数の指数の上限です。BigDecimal.pow(int, MathContext) の上限に合わせます。
 	 */
 	private static final int MAX_EXPONENT = 999_999_999;
 
@@ -38,9 +38,9 @@ final class Powers {
 	private static final int MAX_DENOMINATOR = 1000;
 
 	/**
-	 * 割り切れる値を丸めずに計算するときの桁数の上限です。
+	 * 丸めずに計算するときの、結果のすべての桁数(整数の部分と小数点以下)の上限です。
 	 */
-	private static final int MAX_EXACT_DIGITS = 1_000_000;
+	private static final int MAX_EXACT_DIGITS = 2 * Limits.MAX_DIGITS;
 
 	/**
 	 * 途中の計算で、有効桁数より多く持つ桁数です。
@@ -77,7 +77,7 @@ final class Powers {
 		if (integer && magnitude(y) <= 9) {
 			int n = y.intValueExact();
 			if (mc.getPrecision() == 0) {
-				return n >= 0 ? base.pow(n) : exactPower(base, BigInteger.valueOf(n));
+				return exactPower(base, BigInteger.valueOf(n));
 			}
 			try {
 				return base.pow(n, mc);
@@ -143,8 +143,8 @@ final class Powers {
 				: BigDecimal.valueOf(Math.log(m.doubleValue()) + k * Math.log(10));
 		long logMagnitude = magnitude(y) + magnitude(roughLog);
 		BigDecimal roughResult = logMagnitude > 12 ? null : y.multiply(roughLog, rough);
-		// ln(10^999999999) は約 2.3E+9。見積もりの誤差があるので少し大きくし、最後にもう一度確かめる
-		if (roughResult == null || roughResult.abs().compareTo(BigDecimal.valueOf(2_600_000_000L)) > 0) {
+		// 見積もりの誤差があるので、ln(10^MAX_DIGITS) より少し大きい値と比べ、最後にもう一度確かめる
+		if (roughResult == null || roughResult.abs().compareTo(BigDecimal.valueOf(2.6 * Limits.MAX_DIGITS)) > 0) {
 			return outOfRange(y.signum() * roughLog.signum() > 0);
 		}
 		int precision = mc.getPrecision();
@@ -173,7 +173,7 @@ final class Powers {
 		BigDecimal remainder = product.subtract(n.multiply(ln10));
 		BigDecimal result = exp(remainder, precision + GUARD_DIGITS);
 		long resultExponent = n.longValueExact() + magnitude(result) - 1;
-		if (Math.abs(resultExponent) > MAX_EXPONENT) {
+		if (resultExponent >= Limits.MAX_DIGITS || resultExponent < -Limits.MAX_DIGITS) {
 			return outOfRange(resultExponent > 0);
 		}
 		result = result.scaleByPowerOfTen(n.intValueExact());
@@ -208,7 +208,7 @@ final class Powers {
 		if (number.scale() >= 0) {
 			return number;
 		}
-		int precision = mc.getPrecision() == 0 ? MAX_EXACT_DIGITS : mc.getPrecision();
+		int precision = mc.getPrecision() == 0 ? Limits.MAX_DIGITS : mc.getPrecision();
 		return number.setScale((int) Math.min(0, precision - magnitude(number)));
 	}
 
@@ -284,16 +284,29 @@ final class Powers {
 		if (exponent.signum() < 0) {
 			// 割り切れなければ ArithmeticException になる
 			b = BigDecimal.ONE.divide(b).stripTrailingZeros();
+		} else if (!hasTooManyDigits(base, exponent)) {
+			// 1.50^2 が 2.2500 になるように、できれば末尾の0を残す
+			b = base;
 		}
 		BigInteger n = exponent.abs();
 		if (n.compareTo(BigInteger.valueOf(MAX_EXPONENT)) > 0) {
 			throw new ArithmeticException("Exponent too large");
 		}
-		if (!b.unscaledValue().abs().equals(BigInteger.ONE)
-				&& (double) b.precision() * n.intValue() > MAX_EXACT_DIGITS) {
+		if (hasTooManyDigits(b, n)) {
 			throw new ArithmeticException("Too many digits");
 		}
-		return b.pow(n.intValue());
+		BigDecimal result = b.pow(n.intValue());
+		// 10^20 は 1E+20 ではなく 100000000000000000000 にする
+		return result.scale() < 0 && magnitude(result) <= Limits.MAX_DIGITS ? result.setScale(0) : result;
+	}
+
+	/**
+	 * 整数乗の結果の桁数が、丸めずに計算するときの上限を必ず超えるかを、計算せずに調べます。
+	 */
+	private static boolean hasTooManyDigits(BigDecimal base, BigInteger exponent) {
+		// |u| は 2^(bitLength-1) 以上なので、u^n は少なくとも (bitLength-1) × n × log10(2) 桁になる
+		int bits = base.unscaledValue().abs().bitLength() - 1;
+		return bits * Math.log10(2) * exponent.doubleValue() > MAX_EXACT_DIGITS;
 	}
 
 	/**

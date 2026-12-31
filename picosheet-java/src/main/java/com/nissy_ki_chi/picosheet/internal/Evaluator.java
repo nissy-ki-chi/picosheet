@@ -109,7 +109,7 @@ public final class Evaluator {
 	 * @return 計算した結果
 	 */
 	public Value evaluate(Expr expr) {
-		Value result = evaluateNode(expr);
+		Value result = limit(expr, evaluateNode(expr));
 		// この節で起きたエラーに、位置を入れる(DESIGN.md 3.14)。
 		// 内側の節から先に戻ってくるので、位置はエラーを作ったいちばん内側の節になる。
 		// ほかのセルから伝わったエラー(元のセルが入っている)は変えない
@@ -117,6 +117,19 @@ public final class Evaluator {
 			return new Value.Error(error.kind(), null, error.message(), expr.position());
 		}
 		return result;
+	}
+
+	/**
+	 * 計算した値の大きさを制限します(DESIGN.md 3.24)。<br>
+	 * セルに入れた長い文字列をそのまま参照するだけなら、制限しません。
+	 */
+	private Value limit(Expr expr, Value value) {
+		return switch (value) {
+			case Value.Numeric numeric -> Limits.limit(numeric, _mc);
+			case Value.Text(String text) when text.length() > Limits.MAX_TEXT_LENGTH
+					&& expr instanceof Expr.Function -> Limits.TEXT_TOO_LONG;
+			default -> value;
+		};
 	}
 
 	private Value evaluateNode(Expr expr) {
@@ -484,6 +497,10 @@ public final class Evaluator {
 		if (!(rightText instanceof Value.Text(String r))) {
 			return rightText;
 		}
+		// つなぐ前に確かめる
+		if ((long) l.length() + r.length() > Limits.MAX_TEXT_LENGTH) {
+			return Limits.TEXT_TOO_LONG;
+		}
 		return new Value.Text(l + r);
 	}
 
@@ -587,8 +604,12 @@ public final class Evaluator {
 	}
 
 	static Value parseNumber(String text) {
+		if (text.length() > Limits.MAX_TEXT_LENGTH) {
+			return Limits.TEXT_TOO_LONG;
+		}
 		try {
-			return new Value.Numeric(new BigDecimal(text.strip()));
+			// "1e999999999" のように、短くても巨大な数値を表せる
+			return Limits.limit(new Value.Numeric(new BigDecimal(text.strip())), MathContext.DECIMAL64);
 		} catch (NumberFormatException e) {
 			return new Value.Error(ErrorKind.WRONG_VALUE, "Cannot read \"" + text + "\" as a number");
 		}

@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
 import com.nissy_ki_chi.picosheet.Cell.CellStatus;
 import com.nissy_ki_chi.picosheet.Cell.CellType;
 import com.nissy_ki_chi.picosheet.internal.FormulaParser;
+import com.nissy_ki_chi.picosheet.internal.Limits;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
 
 /**
@@ -116,11 +117,11 @@ public class Sheet implements Comparable<Sheet> {
 	 * @param sheetName シート名
 	 * @param _book このブックが属するBookオブジェクト
 	 * @param _mc このシートの計算時にデフォルトで使用するMathContextオブジェクト
-	 * @throws IllegalArgumentException シート名が正しくない場合
+	 * @throws IllegalArgumentException シート名が正しくない場合か、有効桁数が1000を超える場合
 	 */
 	public Sheet (String sheetName, Book book, MathContext mc) throws IllegalArgumentException  {
 		this(sheetName, book);
-		this._mc = mc;
+		this._mc = Limits.checkPrecision(mc);
 	}
 
 
@@ -191,10 +192,11 @@ public class Sheet implements Comparable<Sheet> {
 
 	/**
 	 * このシートのデフォルトMathContextオブジェクトを指定します
-	 * @param _mc このシートのデフォルトMathContextオブジェクト
+	 * @param _mc このシートのデフォルトMathContextオブジェクト。有効桁数は1000以下か、0(無制限)
+	 * @throws IllegalArgumentException 有効桁数が1000を超える場合
 	 */
 	public void setMathContext(MathContext mc) {
-		this._mc = mc;
+		this._mc = Limits.checkPrecision(mc);
 
 		// 再計算が有効である場合、このシートのすべての式セルを再計算する
 		Calculator calculator = _book.getCalculator();
