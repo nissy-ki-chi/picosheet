@@ -48,6 +48,24 @@ public final class NamePatterns {
 	/** テーブルの名前と範囲(t#R1C1:R2C2 など) */
 	public static final String TABLE_NAME_WITH_RANGE = TABLE_NAME + "(?:" + RANGE_BASE + ")";
 
+	/** 式の中に書く位置の、行の部分。番号のほかに、同じ行(R)と、行の差(R[-1])も書ける(DESIGN.md 3.25) */
+	private static final String FORMULA_ROW = "R(?:[0-9]+|\\[[+-]?[0-9]+\\])?";
+
+	/** 式の中に書く位置(R1C2、RC2、R[-1]C2 など) */
+	public static final String FORMULA_ADDRESS = FORMULA_ROW + "C[0-9]+";
+
+	/** 式の中に書く、両端を指定した範囲(R1C2:RC2 など) */
+	public static final String FORMULA_CORNERS = FORMULA_ADDRESS + ":(?:" + FORMULA_ROW + "|Rx)C(?:[0-9]+|x)";
+
+	/** 式の中に書く、差の付いた位置(R[-1]C2)。セルの名前としては読めないので、テーブルの名前がなくても見分けられる */
+	public static final String FORMULA_OFFSET_ADDRESS = "R\\[[+-]?[0-9]+\\]C[0-9]+";
+
+	/** 式の中に書く、テーブルの名前と位置 */
+	public static final String FORMULA_TABLE_ADDRESS = TABLE_NAME + FORMULA_ADDRESS;
+
+	/** 式の中に書く、テーブルの名前と範囲 */
+	public static final String FORMULA_TABLE_RANGE = TABLE_NAME + "(?:" + FORMULA_CORNERS + "|" + FORMULA_ROW + "Cx|RxC[0-9]+)";
+
 	private NamePatterns() {
 	}
 

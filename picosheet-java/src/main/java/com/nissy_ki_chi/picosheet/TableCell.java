@@ -101,7 +101,11 @@ public class TableCell extends Cell {
 		return -1;
 	}
 	
-	private int getRowNumber() {
+	/**
+	 * このセルが、このテーブルの何行目にあるかを返します。
+	 * @return テーブルの行番号。テーブルから削除された行のセルなら-1
+	 */
+	int getRowNumber() {
 		return _row.getRowNumber();
 	}
 

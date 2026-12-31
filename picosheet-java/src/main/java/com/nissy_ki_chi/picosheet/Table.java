@@ -32,6 +32,7 @@ import java.util.regex.Pattern;
 
 import com.nissy_ki_chi.picosheet.internal.FormulaParser;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
+import com.nissy_ki_chi.picosheet.internal.RelativeAddress;
 import com.nissy_ki_chi.picosheet.internal.TableShift;
 
 /**
@@ -663,16 +664,24 @@ public class Table implements CellGroupReference {
 	 */
 	private boolean shiftReferences(Cell cell, TableShift shift) {
 		boolean[] found = { false };
+		int oldRow = cell instanceof TableCell tableCell ? tableCell.getRowNumber() : 0;
+		int newRow = isInThisTable(cell) ? shift.movedRow(oldRow) : oldRow;
 		cell.rewriteReferences(name -> {
 			int addressStart = addressStart(cell, name);
 			if (addressStart < 0) {
-				return name;
+				// ほかのテーブルへの相対参照も、式のあるセルが動けば、同じセルを指すように差を直す
+				int start = name.indexOf('#') + 1;
+				return start == 0 ? name : name.substring(0, start) + RelativeAddress.shift(name.substring(start), oldRow, newRow, null);
 			}
 			found[0] = true;
-			String newAddress = shift.apply(name.substring(addressStart));
+			String newAddress = RelativeAddress.shift(name.substring(addressStart), oldRow, newRow, shift);
 			return newAddress == null ? FormulaParser.BROKEN_REFERENCE : name.substring(0, addressStart) + newAddress;
 		});
 		return found[0];
+	}
+
+	private boolean isInThisTable(Cell cell) {
+		return cell instanceof TableCell tableCell && tableCell.getTable() == this;
 	}
 
 	/**
@@ -681,8 +690,8 @@ public class Table implements CellGroupReference {
 	private int addressStart(Cell cell, String name) {
 		int sharp = name.indexOf('#');
 		if (sharp < 0) {
-			// テーブルの中の式では、R1C1 だけでそのテーブルのセルを指す
-			return cell instanceof TableCell tableCell && tableCell.getTable() == this && isValidAddressName(name) ? 0 : -1;
+			// テーブルの中の式では、R1C1 や R1C1:RC1 だけでそのテーブルを指す
+			return isInThisTable(cell) && RelativeAddress.isBareAddress(name) ? 0 : -1;
 		}
 		String tableName = name.substring(0, sharp + 1);
 		String fullName = tableName.contains("!") ? tableName : cell.getSheet().getName() + "!" + tableName;

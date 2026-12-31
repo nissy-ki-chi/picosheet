@@ -26,6 +26,8 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
+import com.nissy_ki_chi.picosheet.internal.RelativeAddress;
+
 
 /**
  * セル同士の参照関係を保持するオブジェクトです。
@@ -257,12 +259,28 @@ class Resolver {
 	}
 
 	/**
+	 * 式の中に書かれた参照の、行の相対参照(RC3、R[-1]C3 など)を行番号に直します(DESIGN.md 3.25)。<br>
+	 * テーブルの名前のない範囲(R1C1:RC1)には、式のあるテーブルの名前も付けます。ほかの参照は、渡されたものを返します。
+	 * @param cell 式を持つセル
+	 * @param name 式の中に書かれた参照
+	 */
+	static String getAbsoluteName(Cell cell, String name) {
+		if (!(cell instanceof TableCell tableCell)) {
+			return name;
+		}
+		String absolute = RelativeAddress.toAbsolute(name, tableCell.getRowNumber());
+		boolean bareRange = absolute.indexOf('#') < 0 && absolute.indexOf(':') >= 0;
+		return bareRange ? tableCell.getTable().getFullyQualifiedName() + absolute : absolute;
+	}
+
+	/**
 	 * 式の中に書かれた名前が指すセルの、完全修飾名を返します。<br>
 	 * テーブルの中のセルの式では、セルのアドレス(R1C1 など)はそのテーブルのセルを指します。
 	 * @param referenceCell 式を持つセル
 	 * @param name 式の中に書かれた名前
 	 */
 	String getReferenceName(Cell referenceCell, String name) {
+		name = getAbsoluteName(referenceCell, name);
 		if (referenceCell instanceof TableCell tableCell && Table.isValidAddressName(name)) {
 			return tableCell.getTable().getFullyQualifiedName() + name;
 		}
@@ -482,7 +500,7 @@ class Resolver {
 	 */
 	void registTableReferences(Cell cell, String referenceTableName) {
 
-		String[] splitFqn  = getFullyQualifiedName(cell.getSheet(), referenceTableName).split("#");
+		String[] splitFqn  = getFullyQualifiedName(cell.getSheet(), getAbsoluteName(cell, referenceTableName)).split("#");
 		String fqn = splitFqn[0] + "#";
 		String range = null;
 		if (splitFqn.length == 2) {

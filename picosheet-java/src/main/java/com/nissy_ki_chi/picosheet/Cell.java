@@ -545,7 +545,7 @@ public abstract class Cell implements Comparable<Cell> {
 		}
 
 		// 式を解析して格納する
-		this._formula = FormulaParser.makeFormula(formula);
+		this._formula = FormulaParser.makeFormula(formula, this instanceof TableCell);
 		if (this._formula instanceof Formula.Invalid invalid) {
 			// 解析できなかった場合、解析で分かった位置と理由を持つエラーにする(DESIGN.md 3.14)
 			this._status = CellStatus.CALCULATED;
@@ -649,12 +649,7 @@ public abstract class Cell implements Comparable<Cell> {
 		StringBuilder newSource = new StringBuilder();
 		int copied = 0;
 		for (Expr reference : this._formula.references()) {
-			String name = switch (reference) {
-			case Expr.Reference cellReference -> cellReference.reference();
-			case Expr.GroupReference groupReference -> groupReference.groupReference();
-			case Expr.TableReference tableReference -> tableReference.tableReference();
-			default -> throw new AssertionError("Not a reference: " + reference);
-			};
+			String name = Formula.nameOf(reference);
 			String newName = rewriter.apply(name);
 			if (!name.equals(newName)) {
 				newSource.append(source, copied, reference.position()).append(newName);

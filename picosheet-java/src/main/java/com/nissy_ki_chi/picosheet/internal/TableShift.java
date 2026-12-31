@@ -79,6 +79,14 @@ public record TableShift(Axis axis, int position, int count, boolean deletion, i
 		return replace(result, matcher.start(fromGroup), matcher.end(fromGroup), start, start <= end ? shiftStart(start) : shiftEnd(start));
 	}
 
+	/**
+	 * 削除されない行にあるセルの、新しい行番号を返します。
+	 * @param row 前の行番号(1から)
+	 */
+	public int movedRow(int row) {
+		return axis == Axis.ROW ? shiftStart(row) : row;
+	}
+
 	private boolean isDeleted(int start, int end) {
 		return deletion && position <= start && end < position + count;
 	}

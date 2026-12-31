@@ -32,6 +32,7 @@ import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.Group;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
+import com.nissy_ki_chi.picosheet.TableCell;
 import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.internal.DateTimes;
 import com.nissy_ki_chi.picosheet.internal.Formula;
@@ -194,7 +195,7 @@ public class TextWriter {
 		 */
 		private String formula(Cell cell, String original) {
 			String name = cell.getFullyQualifiedName();
-			if (FormulaParser.makeFormula(original) instanceof Formula.Invalid invalid) {
+			if (FormulaParser.makeFormula(original, cell instanceof TableCell) instanceof Formula.Invalid invalid) {
 				addProblem(name, "Invalid formula: " + invalid.message());
 				return "";
 			}

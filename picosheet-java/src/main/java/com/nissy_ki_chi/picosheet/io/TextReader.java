@@ -39,10 +39,12 @@ import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.FunctionRegistry;
 import com.nissy_ki_chi.picosheet.Group;
+import com.nissy_ki_chi.picosheet.internal.RelativeAddress;
 import com.nissy_ki_chi.picosheet.InvalidValuesException;
 import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
+import com.nissy_ki_chi.picosheet.TableCell;
 import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.internal.Expr;
 import com.nissy_ki_chi.picosheet.internal.Formula;
@@ -232,6 +234,11 @@ public class TextReader {
 	 * 文の始まりの名前。@ か # か #R1C1 が付くこともある
 	 */
 	private static final Pattern NAME = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)(@|#(?:R[0-9]+C[0-9]+)?)?");
+
+	/**
+	 * 相対参照の、行の差の部分
+	 */
+	private static final Pattern OFFSET = Pattern.compile("R\\[[+-]?[0-9]+\\]");
 
 	/**
 	 * グループに入れるセルの名前。別のシートのセルとテーブルの中のセルも読む
@@ -491,7 +498,7 @@ public class TextReader {
 				throw new StatementException(start, "'" + name + "' is already defined");
 			}
 
-			int bodyEnd = findOutsideString(statement.text(), '[', offset);
+			int bodyEnd = findAttributes(statement.text(), offset);
 			boolean labelAllowed = suffix == null || suffix.length() == 1;
 			String target = suffix == null ? "cell" : suffix.equals("@") ? "group" : labelAllowed ? "table" : "table cell";
 			String label = label(readAttributes(statement, bodyEnd, target, labelAllowed ? Set.of("label") : Set.of()));
@@ -767,13 +774,10 @@ public class TextReader {
 				return;
 			}
 			for (Expr reference : parsed.references()) {
-				String name = switch (reference) {
-					case Expr.Reference r -> r.reference();
-					case Expr.GroupReference r -> r.groupReference();
-					case Expr.TableReference r -> r.tableReference();
-					default -> throw new AssertionError("Not a reference: " + reference);
-				};
-				if (!exists(book, cell, name, reference)) {
+				String name = Formula.nameOf(reference);
+				if (!(cell instanceof TableCell) && RelativeAddress.needsTable(name)) {
+					addProblem(content.place().plus(reference.position()), "'" + name + "' can only be used in a table cell");
+				} else if (!exists(book, cell, name, reference)) {
 					addProblem(content.place().plus(reference.position()), "Reference not found: " + name);
 				}
 			}
@@ -805,6 +809,10 @@ public class TextReader {
 		 */
 		private boolean exists(Book book, Cell cell, String name, Expr reference) {
 			Sheet sheet = cell.getSheet();
+			if (cell instanceof TableCell) {
+				String cellName = cell.getName();
+				name = RelativeAddress.toAbsolute(name, Integer.parseInt(cellName.substring(cellName.indexOf('#') + 2, cellName.lastIndexOf('C'))));
+			}
 			int separator = name.indexOf('!');
 			if (separator >= 0) {
 				if (!book.sheetExists(name.substring(0, separator))) {
@@ -812,8 +820,8 @@ public class TextReader {
 				}
 				sheet = book.getSheet(name.substring(0, separator));
 				name = name.substring(separator + 1);
-			} else if (reference instanceof Expr.Reference && Table.isValidAddressName(name) && cell.getName().contains("#")) {
-				// テーブルの中のセルの式では、R1C1 はそのテーブルのセルを指す
+			} else if (cell instanceof TableCell && RelativeAddress.isBareAddress(name)) {
+				// テーブルの中のセルの式では、R1C1 や R1C1:R2C1 はそのテーブルを指す
 				name = cell.getName().substring(0, cell.getName().indexOf('#') + 1) + name;
 			}
 			if (reference instanceof Expr.Reference) {
@@ -894,6 +902,18 @@ public class TextReader {
 				}
 			}
 			return text.length();
+		}
+
+		/**
+		 * 属性の始まりの [ を探します。なければ、文の終わりの位置を返します。<br>
+		 * 相対参照の [ (R[-1]C3)は、R のすぐ後ろにあり、中が符号か数字なので見分けられます。
+		 */
+		final int findAttributes(String text, int start) {
+			int index = findOutsideString(text, '[', start);
+			while (index < text.length() && OFFSET.matcher(text).region(Math.max(start, index - 1), text.length()).lookingAt()) {
+				index = findOutsideString(text, '[', index + 1);
+			}
+			return index;
 		}
 
 		private int trimEnd(String text, int start, int end) {
@@ -985,7 +1005,7 @@ public class TextReader {
 			if (_places.putIfAbsent(fullName, start) != null) {
 				throw new StatementException(start, "'" + name + "' is already specified");
 			}
-			int bodyEnd = findOutsideString(statement.text(), '[', offset);
+			int bodyEnd = findAttributes(statement.text(), offset);
 			if (bodyEnd < statement.text().length()) {
 				addProblem(new Place(statement, bodyEnd), "Attributes cannot be written in input values");
 			}

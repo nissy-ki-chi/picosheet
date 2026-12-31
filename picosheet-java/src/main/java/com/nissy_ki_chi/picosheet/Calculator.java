@@ -387,7 +387,7 @@ class Calculator {
 
 		@Override
 		public Value valueOf(Expr.Reference reference) {
-			Cell referCell = findCell(reference.reference());
+			Cell referCell = findCell(Resolver.getAbsoluteName(_cell, reference.reference()));
 			if (referCell == null) {
 				return referenceNotFound(reference.reference());
 			}
@@ -399,7 +399,7 @@ class Calculator {
 			Range range;
 			Collection<Cell> cells;
 			try {
-				range = _book.getResolver().getRangeFromTable(qualify(table.tableReference()));
+				range = _book.getResolver().getRangeFromTable(qualify(Resolver.getAbsoluteName(_cell, table.tableReference())));
 				// Range.getCells() は行ごとの順(左から右、上から下)。範囲の外の行や列があると IllegalArgumentException
 				cells = range.getCells();
 			} catch (ReferenceNotFoundException | IllegalArgumentException e) {

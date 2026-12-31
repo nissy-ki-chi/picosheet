@@ -53,6 +53,19 @@ public sealed interface Formula {
 		return Collections.unmodifiableList(references);
 	}
 
+	/**
+	 * 参照の、式に書かれた文字列を返します。
+	 * @param reference references() が返す Expr
+	 */
+	static String nameOf(Expr reference) {
+		return switch (reference) {
+			case Expr.Reference cell -> cell.reference();
+			case Expr.GroupReference group -> group.groupReference();
+			case Expr.TableReference table -> table.tableReference();
+			default -> throw new AssertionError("Not a reference: " + reference);
+		};
+	}
+
 	private static void collectReferences(Expr expr, List<Expr> references) {
 		switch (expr) {
 			case Expr.Reference reference -> references.add(reference);

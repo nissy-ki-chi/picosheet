@@ -38,8 +38,8 @@ public final class FormulaParser {
 
 	private static final String SHEETCELL_NAME_PATTERN = NamePatterns.SHEET_NAME + "!" + NamePatterns.CELL_NAME;
 	private static final String SHEETGROUP_NAME_PATTERN = NamePatterns.SHEET_NAME + "!" + NamePatterns.GROUP_NAME;
-	private static final String SHEETTABLE_NAME_WITH_ADDRESS_PATTERN = NamePatterns.SHEET_NAME + "!" + NamePatterns.TABLE_NAME_WITH_ADDRESS;
-	private static final String SHEETTABLE_NAME_WITH_RANGE_PATTERN = NamePatterns.SHEET_NAME + "!" + NamePatterns.TABLE_NAME_WITH_RANGE;
+	private static final String SHEETTABLE_NAME_WITH_ADDRESS_PATTERN = NamePatterns.SHEET_NAME + "!" + NamePatterns.FORMULA_TABLE_ADDRESS;
+	private static final String SHEETTABLE_NAME_WITH_RANGE_PATTERN = NamePatterns.SHEET_NAME + "!" + NamePatterns.FORMULA_TABLE_RANGE;
 	private static final String SHEETTABLE_NAME_PATTERN = NamePatterns.SHEET_NAME + "!" + NamePatterns.TABLE_NAME;
 	private static final String SPACE_PATTERN = "\\s+";
 	private static final String NUMERIC_PATTERN = "(([0-9]+\\.[0-9]*)|(\\.[0-9]+)|([0-9]+))";
@@ -63,10 +63,10 @@ public final class FormulaParser {
 	private static final String COMPARISON_OPERATOR_PATTERN = "<=|>=|<>|<|>|=";
 	private static final String STRING_OPERATOR_PATTERN = "&";
 	private static Pattern _cellRefPattern = Pattern.compile(
-			SHEETTABLE_NAME_WITH_ADDRESS_PATTERN + "|" + NamePatterns.TABLE_NAME_WITH_ADDRESS + "|" +
-			SHEETCELL_NAME_PATTERN + "|" + NamePatterns.CELL_NAME);
+			SHEETTABLE_NAME_WITH_ADDRESS_PATTERN + "|" + NamePatterns.FORMULA_TABLE_ADDRESS + "|" +
+			SHEETCELL_NAME_PATTERN + "|" + NamePatterns.CELL_NAME + "|" + NamePatterns.FORMULA_OFFSET_ADDRESS);
 	private static Pattern _groupRefPattern = Pattern.compile(SHEETGROUP_NAME_PATTERN + "|" + NamePatterns.GROUP_NAME);
-	private static Pattern _tableRefPattern = Pattern.compile(SHEETTABLE_NAME_WITH_RANGE_PATTERN + "|" + SHEETTABLE_NAME_PATTERN + "|" + NamePatterns.TABLE_NAME + "|" + NamePatterns.TABLE_NAME_WITH_RANGE);
+	private static Pattern _tableRefPattern = Pattern.compile(SHEETTABLE_NAME_WITH_RANGE_PATTERN + "|" + SHEETTABLE_NAME_PATTERN + "|" + NamePatterns.TABLE_NAME + "|" + NamePatterns.FORMULA_TABLE_RANGE + "|" + NamePatterns.FORMULA_CORNERS);
 	private static Pattern _spacePattern = Pattern.compile(SPACE_PATTERN);
 	private static Pattern _numericPattern = Pattern.compile(NUMERIC_PATTERN);
 	private static Pattern _truefalsePattern = Pattern.compile(TRUE_FALSE_PATTERN, Pattern.CASE_INSENSITIVE);
@@ -95,9 +95,11 @@ public final class FormulaParser {
 														SHEETTABLE_NAME_PATTERN + "|" +
 														SHEETCELL_NAME_PATTERN + "|" +
 														NamePatterns.GROUP_NAME + "|" +
-														NamePatterns.TABLE_NAME_WITH_RANGE + "|" +
-														NamePatterns.TABLE_NAME_WITH_ADDRESS + "|" +
+														NamePatterns.FORMULA_TABLE_RANGE + "|" +
+														NamePatterns.FORMULA_TABLE_ADDRESS + "|" +
 														NamePatterns.TABLE_NAME + "|" +
+														NamePatterns.FORMULA_CORNERS + "|" +
+														NamePatterns.FORMULA_OFFSET_ADDRESS + "|" +
 														NamePatterns.CELL_NAME);
 
 	/**
@@ -125,6 +127,26 @@ public final class FormulaParser {
 		} catch (FormulaException e) {
 			return new Formula.Invalid(formulaString, e.getPosition(), e.getMessage());
 		}
+	}
+
+	/**
+	 * セルに入れる式を解析します。テーブルの外のセルの式では、行の相対参照などを誤りにします(DESIGN.md 3.25)。
+	 * @param formulaString 式の文字列(先頭の = は含まない)
+	 * @param inTable テーブルの中のセルの式なら true
+	 * @return 読めた場合は Formula.Parsed、読めなかった場合は Formula.Invalid
+	 */
+	public static Formula makeFormula(String formulaString, boolean inTable) {
+		Formula formula = makeFormula(formulaString);
+		if (!inTable) {
+			for (Expr reference : formula.references()) {
+				String name = Formula.nameOf(reference);
+				if (RelativeAddress.needsTable(name)) {
+					return new Formula.Invalid(formulaString, reference.position(),
+							"'" + name + "' at position " + reference.position() + " can only be used in a table cell");
+				}
+			}
+		}
+		return formula;
 	}
 
 	/**
