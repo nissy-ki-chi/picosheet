@@ -1,0 +1,343 @@
+# U.S. Corporation Income Tax Return (main lines only)
+#
+# Form:  IRS Form 1120 (2025) page 1 and Schedules C, J, L, M-1, M-2, plus Form 1125-A (Rev. 11-2024)
+# Scope: a domestic C corporation with total assets under $10 million, tax year beginning in 2025
+#
+# How to read this file
+# - One sheet per page or schedule. The cell "line28" is line 28 of the form (page1!line28).
+# - A cell with nothing after "=" is an input. Put input values in a separate file
+#   (see input-sample.psheet) and load them with readValues.
+# - Amounts are in whole U.S. dollars.
+#
+# Left out (the result is wrong if any of these apply)
+# - Page 1:     line 32 (section 1062)
+# - Schedule C: every line except 1, 2, 9, 20, 23 and 24
+# - Schedule J: corporate alternative minimum tax, foreign tax credit, recapture and other special taxes
+# - Net operating losses from tax years beginning before 2018 and the section 382 limit
+# - Special rules for farmers, insurance companies, consolidated returns and personal holding companies
+#
+# This is an example for learning and testing. Do not file a return with it.
+
+book form_1120_2025
+
+# ---------------------------------------------------------------- General information
+sheet info
+  year_begin =                          [label = "Tax year beginning"]
+  year_end   =                          [label = "Tax year ending"]
+
+# ---------------------------------------------------------------- Rates and limits (edit here when the law changes)
+sheet rate
+  income_tax     = 0.21                 [label = "Corporate income tax rate"]
+  dividend_small = 0.50                 [label = "Dividends-received deduction, less than 20% owned"]
+  dividend_large = 0.65                 [label = "Dividends-received deduction, 20% or more owned"]
+  charity_limit  = 0.10                 [label = "Charitable contribution limit, share of taxable income"]
+  nol_limit      = 0.80                 [label = "Net operating loss limit, share of taxable income"]
+  m1_assets      = 10000000             [label = "Total assets at which Schedule M-3 replaces M-1"]
+
+# ---------------------------------------------------------------- Form 1125-A: Cost of Goods Sold
+sheet form1125a
+  line1 =                               [label = "Inventory at beginning of year"]
+  line2 =                               [label = "Purchases"]
+  line3 =                               [label = "Cost of labor"]
+  line4 =                               [label = "Additional section 263A costs"]
+  line5 =                               [label = "Other costs"]
+  costs@ = line1, line2, line3, line4, line5
+                                        [label = "Lines 1 through 5"]
+  line6 = SUM(costs@)                   [label = "Total"]
+  line7 =                               [label = "Inventory at end of year"]
+  line8 = line6 - line7                 [label = "Cost of goods sold"]
+
+# ---------------------------------------------------------------- Schedule C: Dividends and Special Deductions
+# Suffixes follow the form: a = dividends, b = percentage, c = special deduction (a x b).
+sheet schedule_c
+  line1a  =                             [label = "Dividends from less-than-20%-owned domestic corporations"]
+  line1b  = rate!dividend_small         [label = "Percentage"]
+  line1c  = ROUND(line1a * line1b, 0)   [label = "Special deduction"]
+  line2a  =                             [label = "Dividends from 20%-or-more-owned domestic corporations"]
+  line2b  = rate!dividend_large         [label = "Percentage"]
+  line2c  = ROUND(line2a * line2b, 0)   [label = "Special deduction"]
+  line9a  = line1a + line2a             [label = "Subtotal, dividends"]
+  line9c  = line1c + line2c             [label = "Subtotal, special deductions (limit: see check!dividend_limit)"]
+  line20a =                             [label = "Other dividends"]
+  line23  = line9a + line20a            [label = "Total dividends and inclusions"]
+  line24  = line9c                      [label = "Total special deductions"]
+
+# ---------------------------------------------------------------- Page 1: Income, Deductions, Tax and Payments
+sheet page1
+  # Income
+  line1a =                              [label = "Gross receipts or sales"]
+  line1b =                              [label = "Returns and allowances"]
+  line1c = line1a - line1b              [label = "Balance"]
+  line2  = form1125a!line8              [label = "Cost of goods sold"]
+  line3  = line1c - line2               [label = "Gross profit"]
+  line4  = schedule_c!line23            [label = "Dividends and inclusions"]
+  line5  =                              [label = "Interest"]
+  line6  =                              [label = "Gross rents"]
+  line7  =                              [label = "Gross royalties"]
+  line8  =                              [label = "Capital gain net income"]
+  line9  =                              [label = "Net gain or (loss) from Form 4797"]
+  line10 =                              [label = "Other income"]
+  income@ = line3, line4, line5, line6, line7, line8, line9, line10
+                                        [label = "Lines 3 through 10"]
+  line11 = SUM(income@)                 [label = "Total income"]
+
+  # Deductions
+  line12 =                              [label = "Compensation of officers"]
+  line13 =                              [label = "Salaries and wages (less employment credits)"]
+  line14 =                              [label = "Repairs and maintenance"]
+  line15 =                              [label = "Bad debts"]
+  line16 =                              [label = "Rents"]
+  line17 =                              [label = "Taxes and licenses"]
+  line18 =                              [label = "Interest"]
+  line19 = limits!charity_deduction     [label = "Charitable contributions"]
+  line20 =                              [label = "Depreciation not claimed elsewhere"]
+  line21 =                              [label = "Depletion"]
+  line22 =                              [label = "Advertising"]
+  line23 =                              [label = "Pension, profit-sharing, etc., plans"]
+  line24 =                              [label = "Employee benefit programs"]
+  line25 =                              [label = "Energy efficient commercial buildings deduction"]
+  line26 =                              [label = "Other deductions"]
+  other_deductions@ = line12, line13, line14, line15, line16, line17, line18
+                    , line20, line21, line22, line23, line24, line25, line26
+                                        [label = "Lines 12 through 26 except charitable contributions"]
+  line27 = SUM(other_deductions@) + line19
+                                        [label = "Total deductions"]
+  line28 = line11 - line27              [label = "Taxable income before NOL deduction and special deductions"]
+  line29a = ROUNDDOWN(MAX(0, MIN(limits!nol_carryover, rate!nol_limit * (line28 - line29b))), 0)
+                                        [label = "Net operating loss deduction"]
+  line29b = schedule_c!line24           [label = "Special deductions"]
+  line29c = line29a + line29b           [label = "Total of lines 29a and 29b"]
+  line30 = line28 - line29c             [label = "Taxable income"]
+
+  # Tax and payments
+  line31  = schedule_j!line12           [label = "Total tax"]
+  line33  = schedule_j!line23           [label = "Total payments and credits"]
+  line34  =                             [label = "Estimated tax penalty"]
+  line35  = MAX(0, line31 + line34 - line33)
+                                        [label = "Amount owed"]
+  line36  = MAX(0, line33 - line31 - line34)
+                                        [label = "Overpayment"]
+  line37a =                             [label = "Overpayment credited to next year's estimated tax"]
+  line37b = line36 - line37a            [label = "Refunded"]
+
+# ---------------------------------------------------------------- Worksheet: charitable contribution and NOL limits
+# The two limits depend on each other:
+#   contributions <= 10% x (income - NOL deduction)
+#   NOL deduction <= 80% x (income - contributions - special deductions)
+# A direct formula would be a circular reference, so the equations are solved for the two possible cases:
+#   case 1  the contributions are deducted in full
+#   case 2  the contributions are cut to the 10% limit
+# The IRS instructions state both limits but not how to solve them together; solving them at once is
+# this example's own reading.
+sheet limits
+  charity_current   =                   [label = "Charitable contributions paid this year"]
+  charity_carryover =                   [label = "Charitable contributions carried over from earlier years"]
+  nol_carryover     =                   [label = "NOL carryover (tax years beginning after 2017)"]
+
+  charity_available = charity_current + charity_carryover
+                                        [label = "Contributions available"]
+  income = page1!line11 - SUM(page1!other_deductions@)
+                                        [label = "Income before contributions, NOL and special deductions"]
+  special = schedule_c!line24           [label = "Special deductions"]
+  nol_case1 = MAX(0, MIN(nol_carryover, rate!nol_limit * (income - charity_available - special)))
+                                        [label = "Case 1: NOL deduction"]
+  is_case1 = charity_available <= rate!charity_limit * (income - nol_case1)
+                                        [label = "Are contributions within the 10% limit?"]
+  nol_case2 = MAX(0, MIN(nol_carryover,
+                rate!nol_limit * ((1 - rate!charity_limit) * income - special)
+                / (1 - rate!nol_limit * rate!charity_limit)))
+                                        [label = "Case 2: NOL deduction"]
+  charity_deduction = IF(is_case1, charity_available,
+                ROUND(MAX(0, rate!charity_limit * (income - nol_case2)), 0))
+                                        [label = "Charitable contribution deduction"]
+
+  charity_forward = charity_available - charity_deduction
+                                        [label = "Contributions not deducted (before 5-year expiry and NOL adjustments)"]
+  nol_this_year = MAX(0, -page1!line30) [label = "NOL arising this year"]
+  nol_forward = nol_carryover - page1!line29a + nol_this_year
+                                        [label = "NOL carried to next year"]
+
+# ---------------------------------------------------------------- Schedule J: Tax Computation and Payment
+sheet schedule_j
+  line1a  = ROUND(MAX(0, page1!line30) * rate!income_tax, 0)
+                                        [label = "Income tax"]
+  line2   = line1a                      [label = "Total income tax"]
+  line4   = line2                       [label = "Total of lines 2 and 3 (line 3 is left out)"]
+  line5c  =                             [label = "General business credit (allowed amount from Form 3800)"]
+  line6   = line5c                      [label = "Total credits"]
+  line7   = line4 - line6               [label = "Tax after credits"]
+  line11a = line7                       [label = "Total tax before deferred taxes"]
+  line12  = line11a                     [label = "Total tax"]
+  line13  =                             [label = "Preceding year's overpayment credited to the current year"]
+  line14  =                             [label = "Current year's estimated tax payments"]
+  line15  =                             [label = "Current year's refund applied for on Form 4466"]
+  line17  =                             [label = "Tax deposited with Form 7004"]
+  line18  =                             [label = "Withholding"]
+  line19  = line13 + line14 - line15 + line17 + line18
+                                        [label = "Total payments"]
+  line21  =                             [label = "Total refundable credits"]
+  line23  = line19 + line21             [label = "Total payments and credits"]
+
+# ---------------------------------------------------------------- Schedule L: Balance Sheets per Books
+# "_beg" is the beginning of the tax year (columns a and b), "_end" is the end (columns c and d).
+# Enter allowances, accumulated depreciation and treasury stock as positive amounts; they are subtracted.
+sheet schedule_l
+  # Beginning of tax year
+  line1_beg   =                         [label = "Cash"]
+  line2a_beg  =                         [label = "Trade notes and accounts receivable"]
+  line2b_beg  =                         [label = "Less allowance for bad debts"]
+  line3_beg   =                         [label = "Inventories"]
+  line4_beg   =                         [label = "U.S. government obligations"]
+  line5_beg   =                         [label = "Tax-exempt securities"]
+  line6_beg   =                         [label = "Other current assets"]
+  line7_beg   =                         [label = "Loans to shareholders"]
+  line8_beg   =                         [label = "Mortgage and real estate loans"]
+  line9_beg   =                         [label = "Other investments"]
+  line10a_beg =                         [label = "Buildings and other depreciable assets"]
+  line10b_beg =                         [label = "Less accumulated depreciation"]
+  line11a_beg =                         [label = "Depletable assets"]
+  line11b_beg =                         [label = "Less accumulated depletion"]
+  line12_beg  =                         [label = "Land (net of any amortization)"]
+  line13a_beg =                         [label = "Intangible assets (amortizable only)"]
+  line13b_beg =                         [label = "Less accumulated amortization"]
+  line14_beg  =                         [label = "Other assets"]
+  assets_beg@ = line1_beg, line2a_beg, line3_beg, line4_beg, line5_beg, line6_beg, line7_beg
+              , line8_beg, line9_beg, line10a_beg, line11a_beg, line12_beg, line13a_beg, line14_beg
+  line15_beg = SUM(assets_beg@) - line2b_beg - line10b_beg - line11b_beg - line13b_beg
+                                        [label = "Total assets"]
+  line16_beg  =                         [label = "Accounts payable"]
+  line17_beg  =                         [label = "Mortgages, notes, bonds payable in less than 1 year"]
+  line18_beg  =                         [label = "Other current liabilities"]
+  line19_beg  =                         [label = "Loans from shareholders"]
+  line20_beg  =                         [label = "Mortgages, notes, bonds payable in 1 year or more"]
+  line21_beg  =                         [label = "Other liabilities"]
+  line22a_beg =                         [label = "Preferred stock"]
+  line22b_beg =                         [label = "Common stock"]
+  line23_beg  =                         [label = "Additional paid-in capital"]
+  line24_beg  =                         [label = "Retained earnings - Appropriated"]
+  line25_beg  =                         [label = "Retained earnings - Unappropriated"]
+  line26_beg  =                         [label = "Adjustments to shareholders' equity"]
+  line27_beg  =                         [label = "Less cost of treasury stock"]
+  equity_beg@ = line16_beg, line17_beg, line18_beg, line19_beg, line20_beg, line21_beg, line22a_beg
+              , line22b_beg, line23_beg, line24_beg, line25_beg, line26_beg
+  line28_beg = SUM(equity_beg@) - line27_beg
+                                        [label = "Total liabilities and shareholders' equity"]
+
+  # End of tax year
+  line1_end   =                         [label = "Cash"]
+  line2a_end  =                         [label = "Trade notes and accounts receivable"]
+  line2b_end  =                         [label = "Less allowance for bad debts"]
+  line3_end   =                         [label = "Inventories"]
+  line4_end   =                         [label = "U.S. government obligations"]
+  line5_end   =                         [label = "Tax-exempt securities"]
+  line6_end   =                         [label = "Other current assets"]
+  line7_end   =                         [label = "Loans to shareholders"]
+  line8_end   =                         [label = "Mortgage and real estate loans"]
+  line9_end   =                         [label = "Other investments"]
+  line10a_end =                         [label = "Buildings and other depreciable assets"]
+  line10b_end =                         [label = "Less accumulated depreciation"]
+  line11a_end =                         [label = "Depletable assets"]
+  line11b_end =                         [label = "Less accumulated depletion"]
+  line12_end  =                         [label = "Land (net of any amortization)"]
+  line13a_end =                         [label = "Intangible assets (amortizable only)"]
+  line13b_end =                         [label = "Less accumulated amortization"]
+  line14_end  =                         [label = "Other assets"]
+  assets_end@ = line1_end, line2a_end, line3_end, line4_end, line5_end, line6_end, line7_end
+              , line8_end, line9_end, line10a_end, line11a_end, line12_end, line13a_end, line14_end
+  line15_end = SUM(assets_end@) - line2b_end - line10b_end - line11b_end - line13b_end
+                                        [label = "Total assets"]
+  line16_end  =                         [label = "Accounts payable"]
+  line17_end  =                         [label = "Mortgages, notes, bonds payable in less than 1 year"]
+  line18_end  =                         [label = "Other current liabilities"]
+  line19_end  =                         [label = "Loans from shareholders"]
+  line20_end  =                         [label = "Mortgages, notes, bonds payable in 1 year or more"]
+  line21_end  =                         [label = "Other liabilities"]
+  line22a_end =                         [label = "Preferred stock"]
+  line22b_end =                         [label = "Common stock"]
+  line23_end  =                         [label = "Additional paid-in capital"]
+  line24_end  =                         [label = "Retained earnings - Appropriated"]
+  line25_end  =                         [label = "Retained earnings - Unappropriated"]
+  line26_end  =                         [label = "Adjustments to shareholders' equity"]
+  line27_end  =                         [label = "Less cost of treasury stock"]
+  equity_end@ = line16_end, line17_end, line18_end, line19_end, line20_end, line21_end, line22a_end
+              , line22b_end, line23_end, line24_end, line25_end, line26_end
+  line28_end = SUM(equity_end@) - line27_end
+                                        [label = "Total liabilities and shareholders' equity"]
+
+# ---------------------------------------------------------------- Schedule M-1: Reconciliation of Income (Loss) per Books
+sheet schedule_m1
+  line1  =                              [label = "Net income (loss) per books"]
+  line2  =                              [label = "Federal income tax per books"]
+  line3  =                              [label = "Excess of capital losses over capital gains"]
+  line4  =                              [label = "Income subject to tax not recorded on books this year"]
+  line5a =                              [label = "Depreciation on books, not deducted on this return"]
+  line5b = MAX(0, limits!charity_current - page1!line19)
+                                        [label = "Charitable contributions on books, not deducted on this return"]
+  line5c =                              [label = "Travel and entertainment"]
+  line5_other =                         [label = "Other expenses on books, not deducted on this return"]
+  additions@ = line1, line2, line3, line4, line5a, line5b, line5c, line5_other
+                                        [label = "Lines 1 through 5"]
+  line6  = SUM(additions@)              [label = "Total of lines 1 through 5"]
+  line7  =                              [label = "Income on books not included on this return (tax-exempt interest, etc.)"]
+  line8a =                              [label = "Depreciation deducted on this return, not on books"]
+  line8b = MAX(0, page1!line19 - limits!charity_current)
+                                        [label = "Charitable contributions deducted on this return, not on books"]
+  line8_other =                         [label = "Other deductions on this return, not on books"]
+  subtractions@ = line7, line8a, line8b, line8_other
+                                        [label = "Lines 7 and 8"]
+  line9  = SUM(subtractions@)           [label = "Total of lines 7 and 8"]
+  line10 = line6 - line9                [label = "Income (should equal page 1, line 28)"]
+
+# ---------------------------------------------------------------- Schedule M-2: Unappropriated Retained Earnings per Books
+sheet schedule_m2
+  line1  = schedule_l!line25_beg        [label = "Balance at beginning of year"]
+  line2  = schedule_m1!line1            [label = "Net income (loss) per books"]
+  line3  =                              [label = "Other increases"]
+  line4  = line1 + line2 + line3        [label = "Total of lines 1, 2, and 3"]
+  line5a =                              [label = "Distributions: Cash"]
+  line5b =                              [label = "Distributions: Stock"]
+  line5c =                              [label = "Distributions: Property"]
+  line6  =                              [label = "Other decreases"]
+  line7  = line5a + line5b + line5c + line6
+                                        [label = "Total of lines 5 and 6"]
+  line8  = line4 - line7                [label = "Balance at end of year"]
+
+# ---------------------------------------------------------------- Results (the sheet to return as JSON)
+sheet summary
+  taxable_income  = page1!line30        [label = "Taxable income"]
+  total_tax       = page1!line31        [label = "Total tax"]
+  amount_owed     = page1!line35        [label = "Amount owed"]
+  refund          = page1!line37b       [label = "Refund"]
+  charity_forward = limits!charity_forward
+                                        [label = "Charitable contributions not deducted"]
+  nol_forward     = limits!nol_forward  [label = "Net operating loss carried to next year"]
+  input_ok        = AND(check!tax_year, check!total_assets, check!dividend_limit, check!credit,
+                        check!overpayment, check!balance_beg, check!balance_end, check!m1, check!m2)
+                                        [label = "Are all checks TRUE?"]
+
+# ---------------------------------------------------------------- Checks (do not use the results if any is FALSE)
+sheet check
+  tax_year     = AND(info!year_begin >= DATE "2025-01-01", info!year_begin <= DATE "2025-12-31",
+                     info!year_end > info!year_begin, info!year_end < EDATE(info!year_begin, 12))
+                                        [label = "Does the tax year begin in 2025 and last 12 months or less?"]
+  total_assets = schedule_l!line15_end < rate!m1_assets
+                                        [label = "Are total assets under $10 million?"]
+  # The section 246(b) limit on the dividends-received deduction does not apply when the full deduction
+  # creates a loss. This example does not compute the limited amount; it only reports that the limit applies.
+  dividend_limit = OR(schedule_c!line9c = 0,
+                      page1!line28 < schedule_c!line9c,
+                      AND(schedule_c!line2c <= rate!dividend_large * page1!line28,
+                          schedule_c!line1c <= rate!dividend_small * (page1!line28 - schedule_c!line2a)))
+                                        [label = "Is the dividends-received deduction within its limit?"]
+  credit       = schedule_j!line6 <= schedule_j!line4
+                                        [label = "Are credits no more than the tax?"]
+  overpayment  = page1!line37a <= page1!line36
+                                        [label = "Is the credit to next year no more than the overpayment?"]
+  balance_beg  = schedule_l!line15_beg = schedule_l!line28_beg
+                                        [label = "Does the beginning balance sheet balance?"]
+  balance_end  = schedule_l!line15_end = schedule_l!line28_end
+                                        [label = "Does the ending balance sheet balance?"]
+  m1           = schedule_m1!line10 = page1!line28
+                                        [label = "Does Schedule M-1 agree with page 1, line 28?"]
+  m2           = schedule_m2!line8 = schedule_l!line25_end
+                                        [label = "Does Schedule M-2 agree with Schedule L, line 25?"]

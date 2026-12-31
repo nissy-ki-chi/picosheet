@@ -1,0 +1,218 @@
+# 法人税・地方法人税・防衛特別法人税の確定申告書（主な欄だけ）
+#
+# 様式：令和8年4月1日以後終了事業年度分（国税庁）
+#       別表一（次葉一・次葉二を含む）、別表四（簡易様式）、別表七（一）
+# 対象：資本金1億円以下の普通法人（中小法人）で、通算法人・特定同族会社でないもの
+#
+# 読み方
+# - シートが別表1枚、セルの名前「n番号」が様式の欄の番号にあたる（beppyo1!n13 = 別表一の13欄）。
+# - 右辺が空のセルが入力欄。入力値は input-sample.psheet のように別のファイルに書き、readValues で入れる。
+# - 金額の単位は円。
+#
+# 省いた欄（ある場合は、この定義では正しく計算できない）
+# - 別表一：土地譲渡利益金、留保金、外国税額、使途秘匿金、仮装経理、欠損金の繰戻し還付、修正申告
+# - 別表四：留保・社外流出の区分（総額①だけを計算する）、15〜20、24、25、30〜32、37〜41、51欄
+# - 別表七（一）：災害損失
+#
+# 学習と動作確認のための例で、実際の申告に使えることは保証しない。
+
+book corporate_tax_2026
+
+# ---------------------------------------------------------------- 基本情報
+sheet info
+  start_date  =                         [label = "事業年度の開始日"]
+  end_date    =                         [label = "事業年度の終了日"]
+  capital     =                         [label = "期末の資本金の額"]
+  is_excluded = FALSE                   [label = "適用除外事業者か（軽減税率の特例を使えない）"]
+
+  next_date = end_date + 1              [label = "終了日の翌日"]
+  months    = (YEAR(next_date) - YEAR(start_date)) * 12
+            + MONTH(next_date) - MONTH(start_date)
+            + IF(DAY(next_date) > DAY(start_date), 1, 0)
+            - IF(AND(DAY(next_date) = 1, DAY(end_date) < DAY(start_date)), 1, 0)   # 8/31〜9/30 は1か月
+                                        [label = "事業年度の月数（1月未満は切上げ）"]
+
+# ---------------------------------------------------------------- 税率と金額の基準（改正があればここを直す）
+sheet rate
+  reduced_limit   = 8000000             [label = "軽減税率の対象になる所得（年額）"]
+  reduced_normal  = 0.15                [label = "軽減税率（租税特別措置法）"]
+  reduced_large   = 0.17                [label = "所得が年10億円を超えるときの軽減税率"]
+  reduced_base    = 0.19                [label = "軽減税率（法人税法の本則）"]
+  large_income    = 1000000000          [label = "軽減税率が17%になる所得の境（年額）"]
+  basic           = 0.232               [label = "法人税の基本税率"]
+  local           = 0.103               [label = "地方法人税の税率"]
+  defense         = 0.04                [label = "防衛特別法人税の税率"]
+  defense_basic   = 5000000             [label = "防衛特別法人税の基礎控除（年額）"]
+  defense_from    = DATE "2026-04-01"   [label = "防衛特別法人税の対象になる開始日"]
+  loss_limit      = 1                   [label = "欠損金の控除限度の割合（中小法人は100%）"]
+  valid_from      = DATE "2025-04-01"   [label = "この税率を使える開始日（ここから）"]
+  valid_to        = DATE "2027-03-31"   [label = "この税率を使える開始日（ここまで）"]
+
+# ---------------------------------------------------------------- 別表六（一）　ほかの別表に転記する欄だけ
+sheet beppyo6_1
+  n6_3 =                                [label = "6の③ 控除を受ける所得税額"]
+
+# ---------------------------------------------------------------- 別表四（簡易様式）　所得の金額の計算（総額①）
+sheet beppyo4
+  n1  =                                 [label = "当期利益又は当期欠損の額（欠損はマイナス）"]
+
+  # 加算
+  n2  =                                 [label = "損金経理をした法人税、地方法人税及び防衛特別法人税"]
+  n3  =                                 [label = "損金経理をした道府県民税及び市町村民税"]
+  n4  =                                 [label = "損金経理をした納税充当金"]
+  n5  =                                 [label = "損金経理をした附帯税、加算金、延滞金及び過怠税"]
+  n6  =                                 [label = "減価償却の償却超過額"]
+  n7  =                                 [label = "役員給与の損金不算入額"]
+  n8  =                                 [label = "交際費等の損金不算入額"]
+  other_add# =
+    | "" | 0 |
+    | "" | 0 |
+    | "" | 0 |
+    | "" | 0 |
+    [label = "10 その他の加算（区分、総額）"]
+  n10 = SUM(other_add#RxC2)             [label = "その他の加算の計"]
+  add@ = n2, n3, n4, n5, n6, n7, n8, n10
+                                        [label = "加算"]
+  n11 = SUM(add@)                       [label = "加算 小計"]
+
+  # 減算
+  n12 =                                 [label = "減価償却超過額の当期認容額"]
+  n13 =                                 [label = "納税充当金から支出した事業税等の金額"]
+  n14 =                                 [label = "受取配当等の益金不算入額"]
+  other_sub# =
+    | "" | 0 |
+    | "" | 0 |
+    | "" | 0 |
+    | "" | 0 |
+    [label = "21 その他の減算（区分、総額）"]
+  n21 = SUM(other_sub#RxC2)             [label = "その他の減算の計"]
+  sub@ = n12, n13, n14, n21             [label = "減算"]
+  n22 = SUM(sub@)                       [label = "減算 小計"]
+
+  n23 = n1 + n11 - n22                  [label = "仮計"]
+  n26 = n23                             [label = "仮計（24と25は省略）"]
+  n27 =                                 [label = "寄附金の損金不算入額"]
+  n29 = beppyo6_1!n6_3                  [label = "法人税額から控除される所得税額"]
+  n34 = n26 + n27 + n29                 [label = "合計"]
+  n39 = n34                             [label = "差引計（37と38は省略）"]
+  n43 = n39                             [label = "差引計（40と41は省略）"]
+  n44 = -beppyo7_1!n4_total             [label = "欠損金等の当期控除額（マイナスで表す）"]
+  n45 = n43 + n44                       [label = "総計"]
+  n52 = n45                             [label = "所得金額又は欠損金額（51は省略）"]
+
+# ---------------------------------------------------------------- 別表七（一）　欠損金の控除
+sheet beppyo7_1
+  n1 = MAX(0, beppyo4!n43)              [label = "控除前所得金額"]
+  n2 = n1 * rate!loss_limit             [label = "損金算入限度額"]
+
+  # 1行が1事業年度で、古い順。入力するのは1列目と2列目。
+  # 列：事業年度の終了日、3 控除未済欠損金額、4 当期控除額、5 翌期繰越額
+  # 1行目は繰越しの期限が切れるので、翌期繰越額はない。
+  losses# =
+    | | 0 | MIN(losses#R1C2, n2)                                 | 0                         |
+    | | 0 | MIN(losses#R2C2, n2 - losses#R1C3)                   | losses#R2C2 - losses#R2C3 |
+    | | 0 | MIN(losses#R3C2, n2 - SUM(losses#R1C3:R2C3))         | losses#R3C2 - losses#R3C3 |
+    | | 0 | MIN(losses#R4C2, n2 - SUM(losses#R1C3:R3C3))         | losses#R4C2 - losses#R4C3 |
+    | | 0 | MIN(losses#R5C2, n2 - SUM(losses#R1C3:R4C3))         | losses#R5C2 - losses#R5C3 |
+    | | 0 | MIN(losses#R6C2, n2 - SUM(losses#R1C3:R5C3))         | losses#R6C2 - losses#R6C3 |
+    | | 0 | MIN(losses#R7C2, n2 - SUM(losses#R1C3:R6C3))         | losses#R7C2 - losses#R7C3 |
+    | | 0 | MIN(losses#R8C2, n2 - SUM(losses#R1C3:R7C3))         | losses#R8C2 - losses#R8C3 |
+    | | 0 | MIN(losses#R9C2, n2 - SUM(losses#R1C3:R8C3))         | losses#R9C2 - losses#R9C3 |
+    | | 0 | MIN(losses#R10C2, n2 - SUM(losses#R1C3:R9C3))        | losses#R10C2 - losses#R10C3 |
+    [label = "事業年度ごとの欠損金"]
+  n3_total  = SUM(losses#RxC2)          [label = "3の計 控除未済欠損金額"]
+  n4_total  = SUM(losses#RxC3)          [label = "4の計 当期控除額"]
+  n5_total  = SUM(losses#RxC4)          [label = "5の計 翌期繰越額"]
+  this_year = MAX(0, -beppyo4!n52)      [label = "当期分の青色欠損金額"]
+  n5_grand  = n5_total + this_year      [label = "5の合計 翌期繰越額"]
+
+# ---------------------------------------------------------------- 別表一　税額の計算
+# 欄の番号は次葉一（45〜73）、次葉二（74〜96）まで通しになっている。
+sheet beppyo1
+  # 法人税
+  n1  = beppyo4!n52                     [label = "所得金額又は欠損金額"]
+  n2  = n77 + n79                       [label = "法人税額（78は協同組合等の欄なので省略）"]
+  n3  =                                 [label = "法人税額の特別控除額"]
+  n4  =                                 [label = "税額控除超過額相当額等の加算額"]
+  n9  = n2 - n3 + n4                    [label = "法人税額計"]
+  n12 = MIN(n9, n18)                    [label = "控除税額"]
+  n13 = ROUNDDOWN(n9 - n12, -2)         [label = "差引所得に対する法人税額（百円未満切捨て）"]
+  n14 =                                 [label = "中間申告分の法人税額"]
+  n15 = MAX(0, n13 - n14)               [label = "差引確定法人税額"]
+
+  # 控除税額と還付
+  n16 = beppyo6_1!n6_3                  [label = "所得税の額"]
+  n18 = n16                             [label = "控除税額 計（17の外国税額は省略）"]
+  n19 = n12                             [label = "控除した金額"]
+  n20 = n18 - n19                       [label = "控除しきれなかった金額"]
+  n21 = n20                             [label = "所得税額等の還付金額"]
+  n22 = MAX(0, n14 - n13)               [label = "中間納付額の還付金額"]
+  n24 = n21 + n22                       [label = "法人税の還付金額 計"]
+  n26 = beppyo7_1!n4_total              [label = "欠損金等の当期控除額"]
+  n27 = beppyo7_1!n5_grand              [label = "翌期へ繰り越す欠損金額"]
+
+  # 地方法人税
+  n28 = n2 - n3 + n4                    [label = "基準法人税額（所得の金額に対する法人税額）"]
+  n30 = ROUNDDOWN(n28, -3)              [label = "課税標準法人税額（千円未満切捨て）"]
+  n31 = n82                             [label = "地方法人税額"]
+  n34 = n31                             [label = "所得地方法人税額"]
+  n38 = ROUNDDOWN(n34, -2)              [label = "差引地方法人税額（百円未満切捨て）"]
+  n39 =                                 [label = "中間申告分の地方法人税額"]
+  n40 = MAX(0, n38 - n39)               [label = "差引確定地方法人税額"]
+  n42 = MAX(0, n39 - n38)               [label = "地方法人税の中間納付額の還付金額"]
+  n43 = n42                             [label = "地方法人税の還付金額 計"]
+
+  # 次葉一　防衛特別法人税（対象でない事業年度は 0 になる）
+  has_defense = info!start_date >= rate!defense_from
+                                        [label = "防衛特別法人税の対象の事業年度か"]
+  n45 = IF(has_defense, n2 - n3 + n4, 0)
+                                        [label = "基準法人税額（所得の金額に対する法人税額）"]
+  n47 = IF(has_defense, ROUNDDOWN(rate!defense_basic * info!months / 12, 0), 0)
+                                        [label = "基礎控除額"]
+  n49 = n67                             [label = "課税標準法人税額"]
+  n50 = n68                             [label = "防衛特別法人税額"]
+  n53 = n50                             [label = "防衛特別法人税額計"]
+  n57 = ROUNDDOWN(n53, -2)              [label = "差引防衛特別法人税額（百円未満切捨て）"]
+  n58 =                                 [label = "中間申告分の防衛特別法人税額"]
+  n59 = MAX(0, n57 - n58)               [label = "差引確定防衛特別法人税額"]
+  n61 = MAX(0, n58 - n57)               [label = "防衛特別法人税の中間納付額の還付金額"]
+  n62 = n61                             [label = "防衛特別法人税の還付金額 計"]
+  n67 = ROUNDDOWN(MAX(0, n45 - n47), -3)
+                                        [label = "所得の金額に対する法人税額に係る課税標準法人税額（千円未満切捨て）"]
+  n68 = n67 * rate!defense              [label = "同上の4%相当額"]
+
+  # 次葉二　法人税額と地方法人税額の計算
+  reduced_rate = IF(info!is_excluded, rate!reduced_base,
+                 IF(n1 > rate!large_income * info!months / 12, rate!reduced_large, rate!reduced_normal))
+                                        [label = "77に使う軽減税率（15%、17%、19%のどれか）"]
+  n74 = ROUNDDOWN(MAX(0, MIN(n1, rate!reduced_limit * info!months / 12)), -3)
+                                        [label = "年800万円相当額以下の金額（千円未満切捨て）"]
+  n76 = ROUNDDOWN(MAX(0, n1 - n74), -3) [label = "その他の所得金額（千円未満切捨て）"]
+  n77 = n74 * reduced_rate              [label = "74の15%、17%又は19%相当額"]
+  n79 = n76 * rate!basic                [label = "76の23.2%相当額"]
+  n80 = n30                             [label = "所得の金額に対する法人税額（千円未満切捨て）"]
+  n82 = n80 * rate!local                [label = "80の10.3%相当額"]
+
+# ---------------------------------------------------------------- 結果のまとめ（JSON で受け取るのはこのシート）
+sheet summary
+  income       = beppyo1!n1             [label = "所得金額又は欠損金額"]
+  corporate    = beppyo1!n15            [label = "納付する法人税"]
+  local        = beppyo1!n40            [label = "納付する地方法人税"]
+  defense      = beppyo1!n59            [label = "納付する防衛特別法人税"]
+  payable      = corporate + local + defense
+                                        [label = "納付する税額の合計"]
+  refund       = beppyo1!n24 + beppyo1!n43 + beppyo1!n62
+                                        [label = "還付される税額の合計"]
+  loss_forward = beppyo1!n27            [label = "翌期へ繰り越す欠損金額"]
+  input_ok     = AND(check!period, check!months, check!capital, check!credit)
+                                        [label = "入力の確認がすべて TRUE か"]
+
+# ---------------------------------------------------------------- 入力の確認（FALSE なら、結果を使ってはいけない）
+sheet check
+  period  = AND(info!start_date >= rate!valid_from, info!start_date <= rate!valid_to)
+                                        [label = "開始日が、この税率を使える期間に入っているか"]
+  months  = AND(info!months >= 1, info!months <= 12)
+                                        [label = "事業年度が1年以内か"]
+  capital = AND(info!capital > 0, info!capital <= 100000000)
+                                        [label = "資本金が1億円以下か"]
+  credit  = beppyo1!n3 <= beppyo1!n2    [label = "特別控除額が法人税額を超えていないか"]

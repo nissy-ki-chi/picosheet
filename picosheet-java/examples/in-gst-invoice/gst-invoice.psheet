@@ -1,0 +1,96 @@
+# GST Tax Invoice (India)
+#
+# See input-sample.psheet for the input values.
+#
+# Scope: a tax invoice from a regular registered supplier, any number of lines, amounts in Indian rupees
+# - Same State (intra-State):       CGST + SGST, half of the GST rate each
+# - Different State (inter-State):  IGST, the full GST rate
+#
+# Left out: compensation cess, 3% and other special rates, exports and SEZ supplies, Union territory tax,
+#           TCS/TDS, e-invoice (IRN and QR code), amount in words
+#
+# This is an example for learning and testing. Check the HSN code and the rate of each item before use.
+
+book gst_invoice
+
+# ---------------------------------------------------------------- GST rates (from 22 September 2025)
+sheet rate
+  slabs# =
+    | 0    |
+    | 0.05 |
+    | 0.18 |
+    | 0.40 |
+    [label = "GST rates"]
+
+# ---------------------------------------------------------------- Invoice details
+sheet invoice
+  number           =                    [label = "Invoice No."]
+  issue_date       =                    [label = "Date of issue"]
+  supplier_name    =                    [label = "Supplier name"]
+  supplier_gstin   =                    [label = "Supplier GSTIN"]
+  supplier_state   =                    [label = "Supplier State code"]
+  recipient_name   =                    [label = "Recipient name"]
+  recipient_gstin  =                    [label = "Recipient GSTIN"]
+  place_of_supply  =                    [label = "Place of supply (State code)"]
+  reverse_charge   = FALSE              [label = "Is tax payable on reverse charge?"]
+  advance_received = 0                  [label = "Advance received"]
+
+  is_intra_state = supplier_state = place_of_supply
+                                        [label = "Is this an intra-State supply?"]
+
+# ---------------------------------------------------------------- Line items
+sheet lines
+  # One row is enough here: rows are added when the input has more, and the formulas are copied.
+  # Input:      1 description, 2 HSN/SAC, 3 quantity, 4 unit, 5 unit price, 6 discount (amount), 7 GST rate
+  # Calculated: 8 taxable value, 9 CGST, 10 SGST, 11 IGST, 12 line total
+  items# =
+    | | | | | | | | ROUND(RC3 * RC5 - RC6, 2) | ROUND(RC8 * RC7 * cgst_share, 2) | RC9 | ROUND(RC8 * RC7 * igst_share, 2) | SUM(RC8:RC11) |
+    [label = "Line items"]
+
+  cgst_share = IF(invoice!is_intra_state, 0.5, 0)
+                                        [label = "Share of the GST rate charged as CGST (SGST is the same)"]
+  igst_share = IF(invoice!is_intra_state, 0, 1)
+                                        [label = "Share of the GST rate charged as IGST"]
+
+# ---------------------------------------------------------------- Tax summary by GST rate
+sheet tax_summary
+  # Columns: 1 GST rate, 2 taxable value, 3 CGST, 4 SGST, 5 IGST
+  by_rate# =
+    | rate!slabs#RC1 | SUMIF(lines!items#RxC7, RC1, lines!items#RxC8) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC9) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC10) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC11) |
+    | rate!slabs#RC1 | SUMIF(lines!items#RxC7, RC1, lines!items#RxC8) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC9) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC10) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC11) |
+    | rate!slabs#RC1 | SUMIF(lines!items#RxC7, RC1, lines!items#RxC8) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC9) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC10) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC11) |
+    | rate!slabs#RC1 | SUMIF(lines!items#RxC7, RC1, lines!items#RxC8) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC9) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC10) | SUMIF(lines!items#RxC7, RC1, lines!items#RxC11) |
+    [label = "Tax summary by GST rate"]
+
+# ---------------------------------------------------------------- Totals
+sheet total
+  gross         = taxable_value + discount
+                                        [label = "Total before discount"]
+  discount      = SUM(lines!items#RxC6) [label = "Total discount"]
+  taxable_value = SUM(lines!items#RxC8)
+                                        [label = "Total taxable value"]
+  cgst          = SUM(lines!items#RxC9)
+                                        [label = "CGST"]
+  sgst          = SUM(lines!items#RxC10)
+                                        [label = "SGST"]
+  igst          = SUM(lines!items#RxC11)
+                                        [label = "IGST"]
+  tax           = cgst + sgst + igst    [label = "Total GST"]
+  before_round  = taxable_value + IF(invoice!reverse_charge, 0, tax)
+                                        [label = "Total before round-off"]
+  invoice_value = ROUND(before_round, 0)
+                                        [label = "Invoice value (nearest rupee)"]
+  round_off     = invoice_value - before_round
+                                        [label = "Round-off"]
+  balance_due   = invoice_value - invoice!advance_received
+                                        [label = "Balance due"]
+  input_ok      = AND(check!rates, check!states)
+                                        [label = "Are all checks TRUE?"]
+
+# ---------------------------------------------------------------- Checks (do not use the results if any is FALSE)
+sheet check
+  rates  = AND(SUM(tax_summary!by_rate#RxC2) = total!taxable_value,
+               COUNT(lines!items#RxC7) = COUNT(lines!items#RxC5))
+                                        [label = "Does every line have a rate listed in rate!slabs#?"]
+  states = NOT(OR(ISBLANK(invoice!supplier_state), ISBLANK(invoice!place_of_supply)))
+                                        [label = "Are both State codes entered?"]

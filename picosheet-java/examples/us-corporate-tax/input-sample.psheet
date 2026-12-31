@@ -1,0 +1,79 @@
+# Sample input for form-1120-2025.psheet (a fictional company)
+# Cells not listed here keep their previous values. Reload the definition before entering another company.
+
+sheet info
+  year_begin = DATE "2025-01-01"
+  year_end   = DATE "2025-12-31"
+
+sheet form1125a
+  line1 = 400000
+  line2 = 2100000
+  line3 = 500000
+  line5 = 100000
+  line7 = 450000
+
+sheet schedule_c
+  line1a = 20000
+
+sheet page1
+  line1a = 5000000
+  line1b = 50000
+  line5  = 5000
+  line12 = 300000
+  line13 = 700000
+  line14 = 40000
+  line15 = 10000
+  line16 = 120000
+  line17 = 90000
+  line18 = 25000
+  line20 = 150000
+  line22 = 60000
+  line23 = 50000
+  line24 = 80000
+  line26 = 100000
+
+sheet limits
+  charity_current = 45000       # more than the 10% limit, so 5,000 is carried over
+  nol_carryover   = 200000
+
+sheet schedule_j
+  line5c = 3500
+  line14 = 60000
+
+sheet schedule_l
+  line1_beg   = 300000
+  line2a_beg  = 450000
+  line2b_beg  = 10000
+  line3_beg   = 400000
+  line5_beg   = 50000
+  line10a_beg = 1500000
+  line10b_beg = 500000
+  line12_beg  = 200000
+  line16_beg  = 250000
+  line20_beg  = 840000
+  line22b_beg = 500000
+  line25_beg  = 800000
+
+  line1_end   = 545000
+  line2a_end  = 520000
+  line2b_end  = 12000
+  line3_end   = 450000
+  line5_end   = 50000
+  line10a_end = 1600000
+  line10b_end = 620000
+  line12_end  = 200000
+  line16_end  = 300000
+  line18_end  = 20000
+  line20_end  = 700000
+  line22b_end = 500000
+  line25_end  = 1213000
+
+sheet schedule_m1
+  line1  = 513000
+  line2  = 70000
+  line5c = 4000
+  line7  = 2000                 # tax-exempt interest
+  line8a = 30000
+
+sheet schedule_m2
+  line5a = 100000

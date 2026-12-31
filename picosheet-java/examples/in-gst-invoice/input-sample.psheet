@@ -1,0 +1,24 @@
+# Sample input for gst-invoice.psheet (fictional companies and GSTINs)
+#
+# The amounts use commas in the Indian style (1,00,000 = one lakh, 1,00,00,000 = one crore).
+
+sheet invoice
+  number           = "INV/2026-27/0042"
+  issue_date       = DATE "2026-12-31"
+  supplier_name    = "Example Machine Tools Pvt. Ltd."
+  supplier_gstin   = "27AAAAA0000A1Z5"
+  supplier_state   = "27"               # Maharashtra
+  recipient_name   = "Sample Industries Ltd."
+  recipient_gstin  = "29BBBBB0000B1Z5"
+  place_of_supply  = "29"               # Karnataka, so this is an inter-State supply
+  advance_received = 25,00,000
+
+sheet lines
+  # description, HSN/SAC, quantity, unit, unit price, discount, GST rate
+  items#R1C1:RxC7 =
+    | "CNC lathe machine"            | "8458" |   2 | "NOS" | 48,75,000.00 | 2,50,000.00 | 0.18 |
+    | "Laptop computer"              | "8471" |  25 | "NOS" |    64,500.00 |   12,500.00 | 0.18 |
+    | "Office chair"                 | "9401" |  40 | "NOS" |     8,250.00 |             | 0.18 |
+    | "Cotton work uniform"          | "6211" | 150 | "PCS" |     1,149.50 |             | 0.05 |
+    | "Fresh milk"                   | "0401" | 200 | "LTR" |        62.00 |             | 0    |
+    | "Machine installation service" | "9987" |   1 | "JOB" |  1,85,000.00 |             | 0.18 |
