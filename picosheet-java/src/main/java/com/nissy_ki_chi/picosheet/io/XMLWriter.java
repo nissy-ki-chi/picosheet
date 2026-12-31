@@ -16,190 +16,262 @@
  */
 package com.nissy_ki_chi.picosheet.io;
 
-import java.util.Arrays;
-
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
-
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.Function;
 
 import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
-import com.nissy_ki_chi.picosheet.Cell.CellType;
 import com.nissy_ki_chi.picosheet.Group;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
+import com.nissy_ki_chi.picosheet.Value;
+import com.nissy_ki_chi.picosheet.internal.DateTimes;
 
 /**
- * BookオブジェクトをXML形式のデータとして出力します。
- * @author Yusuke
- *
+ * ブックを、{@link XMLReader} で元に戻せる XML にします(DESIGN.md 5.13)。
+ * <pre>
+ * &lt;book name="quote" formatVersion="1" label="見積もり"&gt;
+ *   &lt;sheet name="main" precision="16" roundingMode="HALF_EVEN"&gt;
+ *     &lt;cell name="price" type="num" label="単価"&gt;1200&lt;/cell&gt;
+ *     &lt;cell name="total" type="formula"&gt;=price*3&lt;/cell&gt;
+ *     &lt;table name="rates#" row="1" col="2"&gt;
+ *       &lt;row num="1"&gt;
+ *         &lt;col num="1" type="num"&gt;0.08&lt;/col&gt;
+ *       &lt;/row&gt;
+ *     &lt;/table&gt;
+ *     &lt;group name="items@"&gt;
+ *       &lt;cell name="price"/&gt;
+ *     &lt;/group&gt;
+ *   &lt;/sheet&gt;
+ * &lt;/book&gt;
+ * </pre>
+ * 利用者がブックに設定したものは、関数を除いてすべて書きます。式は元の文字列のまま、式でないセルは今の値を書きます。
+ * 式の計算結果は書きません。<br>
+ * シートは名前の順に書きます。シートの中はセル、テーブル、グループの順で、それぞれ名前の順です。
+ * グループの中のセルは、並べ替えずに書きます。<br>
+ * テーブルの中の空のセルは書きません。
  */
 public class XMLWriter {
 
 	/**
-	 * このオブジェクトを初期化します。
+	 * 書き出す XML の形の版。後方互換でない変更をしたときだけ上げる(DESIGN.md 5.13)
+	 */
+	static final int FORMAT_VERSION = 1;
+
+	/**
+	 * オブジェクトを作成します。
 	 */
 	public XMLWriter() {
-
 	}
 
 	/**
-	 * 渡されたBookオブジェクトからXML Documentオブジェクトを作成します
-	 * @param book 出力対象のBookオブジェクト
-	 * @return 渡されたBookオブジェクトのXML Documentオブジェクト表現
-	 * @throws Exception データの出力時にエラーが発生した場合
+	 * ブックを XML にします。ファイルに書くときは UTF-8 にしてください。
+	 * @param book 書き出すブック
+	 * @return XML の文字列。改行は <code>\n</code>
 	 */
-	public Document write(Book book) throws Exception {
-
-		if (book == null) {
-			throw new NullPointerException();
-		}
-
-		Document document = null;
-		try {
-			document = DocumentBuilderFactory.newInstance()
-					.newDocumentBuilder().newDocument();
-		} catch (ParserConfigurationException e) {
-			throw new Exception(e);
-		}
-
-		// Book
-		Element bookElem = document.createElement("book");
-		bookElem.setAttribute("name", book.getName());
-		document.appendChild(bookElem);
-
-		// Sheet
-		Sheet[] sortedSheets = book.getSheets().toArray(new Sheet[0]);
-		Arrays.sort(sortedSheets);
-		for (Sheet sheet : sortedSheets) {
-			Element sheetElem = document.createElement("sheet");
-			sheetElem.setAttribute("name", sheet.getName());
-			sheetElem.setAttribute("precision",
-					Integer.toString(sheet.getMathContext().getPrecision()));
-			sheetElem.setAttribute("roundingMode", sheet.getMathContext()
-					.getRoundingMode().toString());
-			bookElem.appendChild(sheetElem);
-
-			// Cell
-			Cell[] sortedCells = sheet.getCells().toArray(new Cell[0]);
-			Arrays.sort(sortedCells);
-			for (Cell cell : sortedCells) {
-				// テーブル用のセルは後で処理するのでスキップ
-				if (Table.isValidTableNameWithAddress(cell.getName())) {
-					continue;
-				}
-				Element cellElem = document.createElement("cell");
-				cellElem.setAttribute("name", cell.getName());
-				setCellElement(document, cellElem, cell);
-				sheetElem.appendChild(cellElem);
-			}
-
-			// Table
-			Table tables[] = sheet.getTables().toArray(new Table[0]);
-			Arrays.sort(tables);
-			for (Table table : tables) {
-				Element tableElem = document.createElement("table");
-				tableElem.setAttribute("name", table.getName());
-				int rowSize = table.getRowSize();
-				tableElem.setAttribute("row", Integer.toString(rowSize));
-				int colSize = table.getColSize();
-				tableElem.setAttribute("col", Integer.toString(colSize));
-				sheetElem.appendChild(tableElem);
-
-				// テーブルの行
-				for (int rowPos = 1; rowPos <= rowSize; rowPos++) {
-					Element rowElem = null;
-					Cell[] cellsInRow = table.getRange(
-							new StringBuilder("R").append(rowPos).append("Cx")
-									.toString()).getRowArray(1);
-					for (int colPos = 1; colPos <= colSize; colPos++) {
-						int colIndex = colPos - 1;
-						// 空のセルは保存不要
-						if (cellsInRow[colIndex].getCellType() == CellType.EMPTY) {
-							continue;
-						}
-						if (rowElem == null) {
-							rowElem = document.createElement("row");
-							rowElem.setAttribute("num", Integer.toString(rowPos));
-						}
-						Element colElem = document.createElement("col");
-						colElem.setAttribute("num", Integer.toString(colPos));
-						setCellElement(document, colElem, cellsInRow[colIndex]);
-						rowElem.appendChild(colElem);
-					}
-					if (rowElem != null) {
-						tableElem.appendChild(rowElem);
-					}
-				}
-			}
-
-			// Group
-			Group[] groups = sheet.getGroups().toArray(new Group[0]);
-			Arrays.sort(groups);
-			for (Group group : groups) {
-				Element groupElem = document.createElement("group");
-				groupElem.setAttribute("name", group.getName());
-				for (Cell cell : group.getCells()) {
-					Element cellElem = document.createElement("cell");
-					cellElem.setAttribute("name", cell.getName());
-					groupElem.appendChild(cellElem);
-				}
-				sheetElem.appendChild(groupElem);
-			}
-		}
-
-		return document;
-
+	public String write(Book book) {
+		return new Output().write(book);
 	}
 
 	/**
-	 * 指定したセルを表すElementに、nameプロパティ以外のCellオブジェクトの情報をセットします。<br>
-	 * nameプロパティはこのメソッドを呼び出す前にElementにセットしておいてください。
-	 *
-	 * @param document
-	 *            Elementオブジェクトを作成したDocumentオブジェクト
-	 * @param cellElement
-	 *            情報をセットするセルを表すElementオブジェクト
-	 * @param cell
-	 *            セットする情報を持つCellオブジェクト
+	 * 1回の書き出しです。
 	 */
-	private void setCellElement(Document document, Element cellElement,
-			Cell cell) {
+	private static final class Output {
 
-		String cellType = null;
-		String cellValue = null;
-		switch (cell.getCellType()) {
-		case BOOLEAN:
-			cellType = "bool";
-			cellValue = String.valueOf(cell.getValue().asBoolean());
-			break;
-		case EMPTY:
-			cellType = "empty";
-			cellValue = "";
-			break;
-		case NUMBER:
-			cellType = "num";
-			cellValue = cell.getValue().asNumber().toString();
-			break;
-		case STRING:
-			cellType = "str";
-			cellValue = cell.getValue().asText();
-			break;
-		case DATE:
-			cellType = "date";
-			// 日時の形は Cell.setValue(String) で読める形(DESIGN.md 3.12)
-			cellValue = cell.getValueString();
-			break;
-		case FORMULA:
-			cellType = "formula";
-			cellValue = cell.getFormula();
-			break;
-		default:
-			break;
+		private final StringBuilder _xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+
+		String write(Book book) {
+			_xml.append("<book");
+			attribute("name", book.getName());
+			attribute("formatVersion", FORMAT_VERSION);
+			label(book.getLabel(), "");
+			_xml.append(">\n");
+			sorted(book.getSheets(), Sheet::getName).forEach(this::writeSheet);
+			return _xml.append("</book>\n").toString();
 		}
-		cellElement.setAttribute("type", cellType);
-		cellElement.appendChild(document.createCDATASection(cellValue));
+
+		private void writeSheet(Sheet sheet) {
+			_xml.append("  <sheet");
+			attribute("name", sheet.getName());
+			// 既定値が変わっても同じブックに戻るように、いつも書く
+			attribute("precision", sheet.getMathContext().getPrecision());
+			attribute("roundingMode", sheet.getMathContext().getRoundingMode().name());
+			label(sheet.getLabel(), "");
+			_xml.append(">\n");
+			for (Cell cell : sorted(sheet.getCells(), Cell::getName)) {
+				_xml.append("    <cell");
+				attribute("name", cell.getName());
+				content("cell", cell);
+			}
+			sorted(sheet.getTables(), Table::getName).forEach(this::writeTable);
+			sorted(sheet.getGroups(), Group::getName).forEach(this::writeGroup);
+			_xml.append("  </sheet>\n");
+		}
+
+		private void writeTable(Table table) {
+			_xml.append("    <table");
+			attribute("name", table.getName());
+			attribute("row", table.getRowSize());
+			attribute("col", table.getColSize());
+			label(table.getLabel(), "");
+			_xml.append(">\n");
+			for (int row = 1; row <= table.getRowSize(); row++) {
+				boolean opened = false;
+				for (int column = 1; column <= table.getColSize(); column++) {
+					Cell cell = table.getCell(row, column);
+					if (cell.getCellType() == Cell.CellType.EMPTY) {
+						continue;
+					}
+					if (!opened) {
+						_xml.append("      <row");
+						attribute("num", row);
+						_xml.append(">\n");
+						opened = true;
+					}
+					_xml.append("        <col");
+					attribute("num", column);
+					content("col", cell);
+				}
+				if (opened) {
+					_xml.append("      </row>\n");
+				}
+			}
+			_xml.append("    </table>\n");
+		}
+
+		private void writeGroup(Group group) {
+			_xml.append("    <group");
+			attribute("name", group.getName());
+			label(group.getLabel(), "");
+			_xml.append(">\n");
+			// どのセルのエラーが伝わるかは順番で決まるので、並べ替えない
+			for (Cell cell : group.getCells()) {
+				_xml.append("      <cell");
+				attribute("name", cell.getName());
+				_xml.append("/>\n");
+			}
+			_xml.append("    </group>\n");
+		}
+
+		/**
+		 * 型とラベルの属性と、セルの中身を書いて、要素を閉じます。
+		 */
+		private void content(String element, Cell cell) {
+			String type;
+			String text;
+			if (cell.getCellType() == Cell.CellType.FORMULA) {
+				type = "formula";
+				text = cell.getFormula();
+			} else {
+				switch (cell.getValue()) {
+					case Value.Empty empty -> {
+						type = "empty";
+						text = "";
+					}
+					case Value.Numeric numeric -> {
+						type = "num";
+						// 桁の持ち方(1E+3 と 1000)も元に戻るように、toPlainString() は使わない
+						text = numeric.value().toString();
+					}
+					case Value.Text string -> {
+						type = "str";
+						text = string.value();
+					}
+					case Value.Bool bool -> {
+						type = "bool";
+						text = bool.value().toString();
+					}
+					case Value.DateTime dateTime -> {
+						type = "date";
+						text = DateTimes.format(dateTime.value());
+					}
+					case Value.Error error -> throw new AssertionError("Not an input value: " + error);
+				}
+			}
+			attribute("type", type);
+			String escaped = label(cell.getLabel(), text);
+			if (escaped.isEmpty()) {
+				_xml.append("/>\n");
+			} else {
+				_xml.append('>');
+				text(escaped, false);
+				_xml.append("</").append(element).append(">\n");
+			}
+		}
+
+		// ---- 属性と文字 ----
+
+		private void attribute(String name, int value) {
+			attribute(name, Integer.toString(value));
+		}
+
+		private void attribute(String name, String value) {
+			_xml.append(' ').append(name).append("=\"");
+			text(value, true);
+			_xml.append('"');
+		}
+
+		/**
+		 * ラベルがあれば書きます。ラベルか中身に XML で表せない文字があれば、<code>escaped="true"</code> も書きます。
+		 * @param label ラベル。テーブルの中のセルでは null
+		 * @param content 同じ要素の中身
+		 * @return 書くべき中身
+		 */
+		private String label(String label, String content) {
+			// setLabel(null) で、セルのラベルは null にもなる
+			String text = label == null ? "" : label;
+			boolean escaped = XmlEscapes.isNeeded(text) || XmlEscapes.isNeeded(content);
+			if (!text.isEmpty()) {
+				attribute("label", escaped ? XmlEscapes.escape(text) : text);
+			}
+			if (escaped) {
+				attribute("escaped", "true");
+			}
+			return escaped ? XmlEscapes.escape(content) : content;
+		}
+
+		/**
+		 * XML の文字にします。読むときに変えられる改行などは、文字参照にします。
+		 */
+		private void text(String text, boolean inAttribute) {
+			for (int i = 0; i < text.length(); i++) {
+				char c = text.charAt(i);
+				switch (c) {
+					case '&' -> _xml.append("&amp;");
+					case '<' -> _xml.append("&lt;");
+					case '>' -> _xml.append("&gt;");
+					case '"' -> _xml.append(inAttribute ? "&quot;" : "\"");
+					case '\n', '\t' -> {
+						// 属性の中では、読むときに空白に変えられる
+						if (inAttribute) {
+							reference(c);
+						} else {
+							_xml.append(c);
+						}
+					}
+					default -> {
+						if (c < 0x20 || (0x7F <= c && c <= 0x9F)) {
+							reference(c);
+						} else {
+							_xml.append(c);
+						}
+					}
+				}
+			}
+		}
+
+		private void reference(char c) {
+			_xml.append("&#").append((int) c).append(';');
+		}
+
+		/**
+		 * 書き出すたびに並びが変わらないように、名前の順に並べます。
+		 */
+		private static <T> List<T> sorted(Collection<T> items, Function<T, String> name) {
+			return items.stream().sorted(Comparator.comparing(name)).toList();
+		}
 	}
+
 }

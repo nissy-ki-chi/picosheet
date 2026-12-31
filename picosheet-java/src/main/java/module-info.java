@@ -23,8 +23,8 @@
  */
 module com.nissy_ki_chi.picosheet {
 
-	// XMLWriter.write が org.w3c.dom.Document を返すので、利用者からも java.xml が読めるようにする
-	requires transitive java.xml;
+	// XMLReader の中だけで使う
+	requires java.xml;
 
 	exports com.nissy_ki_chi.picosheet;
 	exports com.nissy_ki_chi.picosheet.io;

@@ -458,8 +458,24 @@ Book copy = new TextReader().read(text);
 - 書けないものがあれば `TextWriteException`（検査例外）を投げます。`getProblems()` で、すべての名前と理由を得られます。書けないもの：改行を含む文字列とラベル、組になっていないサロゲートを含む文字列とラベル、読めない式、`TRUE`・`FALSE` という名前のセル、丸め方の `UNNECESSARY`、シートの有効桁数より桁の多い数値。
 - ない名前の参照や登録されていない関数を使う式も書きます。読み直すときは `keepFormulaErrors(true)` にしてください。
 
-### ほかの形式
-- XML形式で保存・読み込みする `io.XMLWriter` / `io.XMLReader` もあります。
+### ブックを保存して元に戻す（`io.XMLWriter`、`io.XMLReader`）
+
+人が書いて見直すならテキスト形式、プログラムがブックを保存してそのまま元に戻すなら XML を使います。テキスト形式では書けないもの（改行を含む文字列、読めない式など）も保存できます。
+
+```java
+import com.nissy_ki_chi.picosheet.io.XMLReader;
+import com.nissy_ki_chi.picosheet.io.XMLWriter;
+
+Files.writeString(path, new XMLWriter().write(book));   // UTF-8 で書く
+try (InputStream is = Files.newInputStream(path)) {
+    Book copy = new XMLReader().read(is);               // read(String) もある
+}
+```
+
+- **保存しないもの**：登録した関数、計算結果（読むときに計算し直す）、シートを追加した順。独自の関数を使うブックは、`new XMLReader(functions)` に `FunctionRegistry` を渡して読みます。
+- **式の誤りでは例外になりません。** 読めない式、ない名前の参照、登録されていない関数は、エラー値としてセルに残ります（`TextReader` の既定とは逆）。読んだあとで `book.getErrorOriginCells()` を確認してください。
+- それ以外の誤りは `XMLReadException`（検査例外）です。`getProblems()` で、すべての行・桁・説明を得られます。知らない要素や属性、型に合わない値、名前の重複、DOCTYPE も誤りです。
+- XML を手で書くときの `type` は `num`・`str`・`bool`・`date`・`formula`・`empty` です。省略すると `setValue(String)` と同じ決まりで推測します。テーブルの行と列の番号は1からです。
 
 ---
 
