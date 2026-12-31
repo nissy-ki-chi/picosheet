@@ -267,19 +267,112 @@ public class SheetTest extends TestCase {
 		assertEquals(ErrorKind.INVALID_REFERENCE, c3.getValue().asErrorKind());
 
 		sheet.renameCell("c1", "c10");
+		// 前の名前を使う式は書き換わり、新しい名前を先に使っていた式は直る
+		assertEquals("=c10 + 100", c2.getFormula());
 		assertEquals(Cell.CellStatus.CALCULATED, c2.getStatus());
-		assertTrue(c2.getValue() instanceof Value.Error);
-		assertEquals(ErrorKind.INVALID_REFERENCE, c2.getValue().asErrorKind());
+		assertEquals(new BigDecimal("101"), c2.getValue().asNumber());
 		assertEquals(Cell.CellStatus.CALCULATED, c3.getStatus());
 		assertEquals(new BigDecimal("1001"), c3.getValue().asNumber());
 
 		sheet.renameCell("c10", "c1");
 		assertEquals(Cell.CellStatus.CALCULATED, c2.getStatus());
 		assertEquals(new BigDecimal("101"), c2.getValue().asNumber());
+		assertEquals("=c1+1000", c3.getFormula());
 		assertEquals(Cell.CellStatus.CALCULATED, c3.getStatus());
-		assertTrue(c3.getValue() instanceof Value.Error);
-		assertEquals(ErrorKind.INVALID_REFERENCE, c3.getValue().asErrorKind());
+		assertEquals(new BigDecimal("1001"), c3.getValue().asNumber());
 
+		// 書き換えた式は、そのあとも再計算される
+		c1.setNumberValue(2);
+		assertEquals("102", c2.getValueString());
+		assertEquals("1002", c3.getValueString());
+	}
+
+	/** ほかのシートとテーブルの中の式も書き換わる。同じ名前でも、別のセルへの参照は変えない(DESIGN.md 3.22) */
+	public void testRenameCellRewritesFormulas() {
+		Book b = new Book("b");
+		Sheet s = b.addSheet("s");
+		s.addCell("x").setNumberValue(1);
+		s.addCell("xx").setNumberValue(10);
+		s.addGroup("x@").addCell("x");
+		s.addCell("f").setFormula("= x +xx& \"x\" & x( ");
+		s.addCell("g").setFormula("= x +xx + s!x+ SUM(x@, x)");
+		Sheet p = b.addSheet("p");
+		p.addCell("x").setNumberValue(100);
+		p.addCell("f").setFormula("=x+s!x");
+		Cell inTable = p.addTable("t#", 1, 2).getCell(1, 1).setFormula("=s!x+x");
+		p.getTable("t#").getCell(1, 2).setNumberValue(7);
+
+		s.renameCell("x", "price");
+		assertEquals("= price +xx + s!price+ SUM(x@, price)", s.getCell("g").getFormula());
+		assertEquals("14", s.getCell("g").getValueString());
+		assertEquals("=x+s!price", p.getCell("f").getFormula());
+		assertEquals("=s!price+x", inTable.getFormula());
+		// 解析できない式は変えない
+		assertEquals("= x +xx& \"x\" & x( ", s.getCell("f").getFormula());
+
+		s.getCell("price").setNumberValue(2);
+		assertEquals("18", s.getCell("g").getValueString());
+		assertEquals("102", p.getCell("f").getValueString());
+		assertEquals("102", inTable.getValueString());
+
+		// 前の名前のセルを作っても、影響を受けない
+		s.addCell("x").setNumberValue(1000);
+		assertEquals("18", s.getCell("g").getValueString());
+	}
+
+	/** そのまま書くと別の意味になる名前には、シート名を付けて書き換える */
+	public void testRenameCellToAmbiguousName() {
+		Book b = new Book("b");
+		Sheet s = b.addSheet("s");
+		s.addCell("x").setNumberValue(5);
+		Cell plain = s.addCell("f").setFormula("=x+1");
+		s.addTable("t#", 1, 2).getCell(1, 1).setNumberValue(100);
+		Cell inTable = s.getTable("t#").getCell(1, 2).setFormula("=x+R1C1");
+		assertEquals("105", inTable.getValueString());
+
+		// テーブルの中の式では、R1C1 はテーブルのセルを指す
+		s.renameCell("x", "R1C1");
+		assertEquals("=R1C1+1", plain.getFormula());
+		assertEquals("=s!R1C1+R1C1", inTable.getFormula());
+		assertEquals("6", plain.getValueString());
+		assertEquals("105", inTable.getValueString());
+
+		// TRUE は真偽値になる
+		s.renameCell("R1C1", "true");
+		assertEquals("=s!true+1", plain.getFormula());
+		assertEquals("=s!true+R1C1", inTable.getFormula());
+		s.getCell("true").setNumberValue(6);
+		assertEquals("7", plain.getValueString());
+		assertEquals("106", inTable.getValueString());
+	}
+
+	/** 式を書き換えると、エラーの位置も新しい式の中の位置になる。自分を参照する式も書き換わる */
+	public void testRenameCellErrors() {
+		Book b = new Book("b");
+		Sheet s = b.addSheet("s");
+		s.addCell("x").setNumberValue(1);
+		Cell error = s.addCell("e").setFormula("=x+1/0");
+		Cell loop = s.addCell("loop").setFormula("=loop+1");
+		s.renameCell("x", "price");
+		assertEquals("price+1/0".indexOf("1/0"), ((Value.Error) error.getValue()).position());
+		s.renameCell("loop", "again");
+		assertEquals("=again+1", loop.getFormula());
+		assertEquals("s!again", ((Value.Error) loop.getValue()).origin());
+	}
+
+	/** 再計算を止めている間は、式だけを書き換える */
+	public void testRenameCellWhileRecalcDisabled() {
+		Book b = new Book("b");
+		Sheet s = b.addSheet("s");
+		s.addCell("x").setNumberValue(1);
+		Cell f = s.addCell("f").setFormula("=x+1");
+		b.recalcDisable();
+		s.renameCell("x", "y");
+		s.getCell("y").setNumberValue(5);
+		assertEquals("=y+1", f.getFormula());
+		assertEquals("2", f.getValueString());
+		b.recalcEnable();
+		assertEquals("6", f.getValueString());
 	}
 
 	/**

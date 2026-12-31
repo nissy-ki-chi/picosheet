@@ -165,6 +165,164 @@ public class BookTest extends TestCase {
 	}
 
 	/**
+	 * s の x・g@・t# を、別のシートと s の中から参照するブックを作ります。
+	 */
+	private static Book referencedBook() {
+		Book b = new Book("b");
+		Sheet s = b.addSheet("s");
+		s.addCell("x").setNumberValue(1);
+		s.addTable("t#", 2, 1).getCell(1, 1).setNumberValue(10);
+		s.getTable("t#").getCell(2, 1).setFormula("=R1C1+x");
+		s.addGroup("g@").addCell("x");
+		s.addCell("inner").setFormula("=x*2");
+		s.addCell("own").setFormula("=s!x*2");
+		Sheet p = b.addSheet("p");
+		p.addCell("cell").setFormula("=s!x+1");
+		p.addCell("group").setFormula("=SUM(s!g@)");
+		p.addCell("table").setFormula("=SUM(s!t#)");
+		p.addCell("address").setFormula("=s!t#R2C1");
+		p.addCell("chain").setFormula("=cell+1");
+		p.addCell("other").setNumberValue(7);
+		assertFalse(b.containsErrorCell());
+		return b;
+	}
+
+	private static void assertValues(Book b, String expected, String... names) {
+		StringBuilder sb = new StringBuilder();
+		for (String name : names) {
+			sb.append(b.getCell(name).getValueString()).append(' ');
+		}
+		assertEquals(expected, sb.toString().trim());
+	}
+
+	private static final String[] OUTSIDE = { "p!cell", "p!group", "p!table", "p!address", "p!chain" };
+	private static final String BROKEN = "#INVALID_REFERENCE! #INVALID_REFERENCE! #INVALID_REFERENCE! #INVALID_REFERENCE! #INVALID_REFERENCE!";
+
+	/** 消したシートを参照していた式は参照のエラーになり、同じ名前で作り直すと直る(DESIGN.md 3.22) */
+	public void testDeleteSheetRecalculates() {
+		Book b = referencedBook();
+		Sheet deleted = b.getSheet("s");
+		b.deleteSheet("s");
+		assertValues(b, BROKEN, OUTSIDE);
+		assertEquals("=s!x+1", b.getCell("p!cell").getFormula());
+
+		// 消したシートのセルを変えても、残っている式は変わらない
+		deleted.getCell("x").setNumberValue(100);
+		assertValues(b, BROKEN, OUTSIDE);
+
+		Sheet s = b.addSheet("s");
+		s.addCell("x").setNumberValue(3);
+		s.addGroup("g@").addCell("x");
+		s.addTable("t#", 2, 1).getCell(2, 1).setNumberValue(5);
+		assertValues(b, "4 3 5 5 5", OUTSIDE);
+	}
+
+	/** 消したシートの中の式は、残ったシートのセルが変わっても計算されない */
+	public void testDeletedSheetIsNotRecalculated() {
+		Book b = referencedBook();
+		Cell cell = b.getSheet("s").addCell("y").setFormula("=p!other");
+		b.deleteSheet("s");
+		b.getCell("p!other").setNumberValue(8);
+		assertEquals("7", cell.getValueString());
+	}
+
+	/** 前の名前を使う式は新しい名前に書き換わり、そのあとも再計算される(DESIGN.md 3.22) */
+	public void testRenameSheetRewritesFormulas() {
+		String[] all = { "p!cell", "p!group", "p!table", "p!address", "p!chain", "w!own", "w!inner", "w!t#R2C1" };
+		Book b = referencedBook();
+		b.getSheet("p").addCell("mixed").setFormula("= s!x +  s!t#R1C1&\"s!x\" & SUM( s!t#R1C1:RxC1,ss!x, s!none )");
+		b.addSheet("ss").addCell("x").setNumberValue(1);
+		b.renameSheet("s", "w2");
+		b.renameSheet("w2", "w");
+		assertValues(b, "2 1 21 11 3 2 2 11", all);
+		assertEquals("=w!x+1", b.getCell("p!cell").getFormula());
+		assertEquals("=SUM(w!g@)", b.getCell("p!group").getFormula());
+		assertEquals("=SUM(w!t#)", b.getCell("p!table").getFormula());
+		assertEquals("=w!t#R2C1", b.getCell("p!address").getFormula());
+		assertEquals("=w!x*2", b.getCell("w!own").getFormula());
+		assertEquals("=x*2", b.getCell("w!inner").getFormula());
+		// 空白、文字列、名前の一部が同じ別のシートは変えない。まだないセルへの参照も書き換える
+		assertEquals("= w!x +  w!t#R1C1&\"s!x\" & SUM( w!t#R1C1:RxC1,ss!x, w!none )", b.getCell("p!mixed").getFormula());
+
+		b.getCell("w!x").setNumberValue(5);
+		assertValues(b, "6 5 25 15 7 10 10 15", all);
+
+		// 前の名前のシートを作っても、影響を受けない
+		b.addSheet("s").addCell("x").setNumberValue(1000);
+		assertValues(b, "6 5 25 15 7 10 10 15", all);
+	}
+
+	/** 新しい名前を先に使っていた式は、改名すると直る */
+	public void testRenameSheetToReferencedName() {
+		Book b = referencedBook();
+		b.getSheet("p").addCell("early").setFormula("=w!x+SUM(w!t#)+SUM(w!g@)");
+		assertValues(b, "#INVALID_REFERENCE!", "p!early");
+		b.renameSheet("s", "w");
+		assertValues(b, "23", "p!early");
+		b.getCell("w!x").setNumberValue(2);
+		assertValues(b, "26", "p!early");
+	}
+
+	/** 前からある名前に変えると、その名前のシートは消え、参照は新しいシートを指す */
+	public void testRenameSheetOverwrites() {
+		Book b = referencedBook();
+		b.addSheet("w").addCell("x").setNumberValue(100);
+		b.renameSheet("w", "s");
+		assertEquals(2, b.getSheets().size());
+		assertValues(b, "101 #INVALID_REFERENCE! #INVALID_REFERENCE! #INVALID_REFERENCE! 102", OUTSIDE);
+		b.getCell("s!x").setNumberValue(1);
+		assertValues(b, "2", "p!cell");
+	}
+
+	public void testRenameSheetErrorOrigin() {
+		Book b = new Book("b");
+		Sheet s = b.addSheet("s");
+		s.addCell("a").setFormula("=1/0");
+		s.addCell("b").setFormula("=1+");
+		s.addCell("c").setFormula("=b+1");
+		b.renameSheet("s", "w");
+		assertEquals("[w!a, w!b]", b.getErrorOriginCells().stream().map(Cell::getFullyQualifiedName).toList().toString());
+		assertEquals("w!b", ((Value.Error) b.getCell("w!c").getValue()).origin());
+	}
+
+	public void testRenameSheetNames() {
+		Book b = referencedBook();
+		// 同じ名前なら何も変わらない
+		b.renameSheet("s", "s");
+		assertValues(b, "2", "p!cell");
+		// 正しくない名前なら、何も変えない
+		try {
+			b.renameSheet("s", "1 a");
+			fail();
+		} catch (IllegalArgumentException e) {
+			assertValues(b, "2", "p!cell");
+		}
+		// Sheet.setName でも、ブックの一覧と参照が変わる
+		b.getSheet("s").setName("w");
+		assertFalse(b.sheetExists("s"));
+		assertValues(b, "2 2", "w!inner", "p!cell");
+		assertEquals("=w!x+1", b.getCell("p!cell").getFormula());
+	}
+
+	/** 再計算を止めている間は計算せず、recalcEnable() でまとめて計算する */
+	public void testRenameAndDeleteSheetWhileRecalcDisabled() {
+		Book b = referencedBook();
+		b.recalcDisable();
+		b.renameSheet("s", "w");
+		b.getCell("w!x").setNumberValue(5);
+		assertValues(b, "2", "p!cell");
+		b.recalcEnable();
+		assertValues(b, "6 5 25 15 7", OUTSIDE);
+
+		b = referencedBook();
+		b.recalcDisable();
+		b.deleteSheet("s");
+		assertValues(b, "2", "p!cell");
+		b.recalcEnable();
+		assertValues(b, BROKEN, OUTSIDE);
+	}
+
+	/**
 	 * 最初に追加したシートを消したあとでも、ほかのシートを消せる（#44）。
 	 */
 	public void testDeleteFirstSheetThenAnother() {

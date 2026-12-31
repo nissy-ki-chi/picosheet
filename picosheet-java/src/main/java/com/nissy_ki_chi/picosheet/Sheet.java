@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
 
 import com.nissy_ki_chi.picosheet.Cell.CellStatus;
 import com.nissy_ki_chi.picosheet.Cell.CellType;
+import com.nissy_ki_chi.picosheet.internal.FormulaParser;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
 
 /**
@@ -150,14 +151,25 @@ public class Sheet implements Comparable<Sheet> {
 	}
 
 	/**
-	 * シート名をセットします
-	 * @param cellName 新しいシート名
+	 * シート名を変更します。{@link Book#renameSheet(String, String)} と同じです。
+	 * @param sheetName 新しいシート名
 	 * @throws IllegalArgumentException シート名が正しくない場合
 	 */
 	public void setName(String sheetName) throws IllegalArgumentException  {
 		// 正しいシート名かチェック
 		validateSheetName(sheetName);
-		// TODO:シート名を変えたらResolverの中のセル参照も変更する必要がある
+		if (_book.sheetExists(this)) {
+			_book.renameSheet(_name, sheetName);
+		} else {
+			// ブックから削除されたシート
+			changeName(sheetName);
+		}
+	}
+
+	/**
+	 * 名前だけを変えます。ブックの一覧と参照の登録は、呼び出し側で直してください。
+	 */
+	void changeName(String sheetName) {
 		this._name = sheetName;
 	}
 
@@ -404,7 +416,8 @@ public class Sheet implements Comparable<Sheet> {
 	 * セル名を変更します<br>
 	 * 変更対象のセルが存在しない場合、ReferenceNotFoundExceptionが発生します。<br>
 	 * 変更後のセル名を持つセルがすでに存在していた場合、そのセルオブジェクトは削除されます。<br>
-	 * グループに入っているセルは、名前を変えてもグループに入ったままです。式の中の名前は書き換えません。
+	 * グループに入っているセルは、名前を変えてもグループに入ったままです。<br>
+	 * 前の名前を使っている式は、ほかのシートの式も含めて、新しい名前に書き換えます(DESIGN.md 3.22)。
 	 * @param cellName 変更対象のセル名
 	 * @param newCellName 変更後のセル名
 	 */
@@ -430,7 +443,10 @@ public class Sheet implements Comparable<Sheet> {
 
 		// Cellオブジェクトの名前を変更
 		Cell cell = this._cells.get(shortCellName);
-		Set<Cell> oldReferenceCells = _book.getResolver().getReferencingCells(cell);
+		Resolver resolver = _book.getResolver();
+		String oldFullName = cell.getFullyQualifiedName();
+		List<Cell> directReferencingCells = new ArrayList<Cell>(resolver.getDirectReferencingCells(cell));
+		Set<Cell> oldReferenceCells = resolver.getReferencingCells(cell);
 		boolean isTableCell = Table.isValidTableNameWithAddress(shortCellName);
 		cell.setName(shortNewCellName, isTableCell);
 
@@ -442,6 +458,13 @@ public class Sheet implements Comparable<Sheet> {
 			cell.setValue(new Value.Error(error.kind(), cell.getFullyQualifiedName(), error.message(), error.position()));
 		}
 
+		// 前の名前を使っている式を書き換える
+		for (Cell referencingCell : directReferencingCells) {
+			referencingCell.rewriteReferences(name -> resolver.getReferenceName(referencingCell, name).equals(oldFullName)
+					? renamedReference(referencingCell, name, cell) : name);
+			referencingCell.renewReferences();
+		}
+
 		// このセルの入ったグループを参照しているセルに、新しい名前で参照を登録し直す
 		for (Group group : this._groups.values()) {
 			if (group.contains(cell)) {
@@ -449,10 +472,24 @@ public class Sheet implements Comparable<Sheet> {
 			}
 		}
 
-		// リネーム前のセルを参照していたセル(参照が無くなる)およびリネーム後のセルを参照しているセル(参照エラーだったのが直る)を再計算
+		// リネーム前のセルを参照していたセル(式を書き換えた)およびリネーム後のセルを参照しているセル(参照エラーだったのが直る)を再計算
 		Calculator calculator = _book.getCalculator();
 		calculator.recalcReferencingCells(oldReferenceCells);
 		calculator.recalcReferencingCells(cell);
+	}
+
+	/**
+	 * 名前を変えたセルへの参照の、新しい書き方を返します。シート名は、前の書き方に付いていれば付けます。<br>
+	 * 名前だけでは別の意味になる(真偽値になる、またはテーブルの中の式でそのテーブルのセルを指す)ときも付けます。
+	 * @param referencingCell 参照している式を持つセル
+	 * @param oldReference 前の書き方
+	 * @param renamed 名前を変えたセル
+	 */
+	private static String renamedReference(Cell referencingCell, String oldReference, Cell renamed) {
+		String newName = renamed.getName();
+		boolean readAsOther = !FormulaParser.isReadAsReference(newName)
+				|| (referencingCell instanceof TableCell && Table.isValidAddressName(newName));
+		return oldReference.contains("!") || readAsOther ? renamed.getFullyQualifiedName() : newName;
 	}
 
 	/**

@@ -169,6 +169,16 @@ public final class FormulaParser {
 	}
 
 	/**
+	 * セルの名前を式の中にそのまま書いたときに、セルの参照として読めるかを返します。<br>
+	 * TRUE と FALSE は、セルの名前にできますが、式の中では真偽値になります。
+	 * @param cellName セルの名前
+	 * @return セルの参照として読める場合true
+	 */
+	public static boolean isReadAsReference(String cellName) {
+		return _cellRefPattern.matcher(cellName).matches() && !_truefalsePattern.matcher(cellName).matches();
+	}
+
+	/**
 	 * 切り出した字句の文字列を、種類に応じた Token にします。
 	 * @param chunk 切り出した字句の文字列
 	 * @param position 元の式の中の位置

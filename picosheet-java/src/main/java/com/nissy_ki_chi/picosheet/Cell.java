@@ -21,6 +21,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 import com.nissy_ki_chi.picosheet.internal.DateTimes;
@@ -634,11 +635,33 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
-	 * 式の中の参照を書き換えます。参照の登録と再計算はしません(DESIGN.md 3.21)。
-	 * @param source 新しい式の文字列(先頭の = は含まない)
+	 * 式の中の参照を書き換えます。参照のほかの部分は、書かれたとおりに残します。解析できない式は書き換えません。<br>
+	 * 参照の登録と再計算はしません(DESIGN.md 3.21、3.22)。
+	 * @param rewriter 式の中に書かれた参照を受け取り、新しい書き方を返す処理。変えないなら、渡されたものを返す
 	 */
-	void rewriteFormula(String source) {
-		this._formula = FormulaParser.makeFormula(source);
+	void rewriteReferences(UnaryOperator<String> rewriter) {
+		if (this._formula == null) {
+			return;
+		}
+		String source = this._formula.source();
+		StringBuilder newSource = new StringBuilder();
+		int copied = 0;
+		for (Expr reference : this._formula.references()) {
+			String name = switch (reference) {
+			case Expr.Reference cellReference -> cellReference.reference();
+			case Expr.GroupReference groupReference -> groupReference.groupReference();
+			case Expr.TableReference tableReference -> tableReference.tableReference();
+			default -> throw new AssertionError("Not a reference: " + reference);
+			};
+			String newName = rewriter.apply(name);
+			if (!name.equals(newName)) {
+				newSource.append(source, copied, reference.position()).append(newName);
+				copied = reference.position() + name.length();
+			}
+		}
+		if (copied > 0) {
+			this._formula = FormulaParser.makeFormula(newSource.append(source, copied, source.length()).toString());
+		}
 	}
 
 	/**

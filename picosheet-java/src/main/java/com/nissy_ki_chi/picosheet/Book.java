@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 
@@ -290,40 +291,83 @@ public class Book {
 	 * 既存のシートのシート名を変更します。<br>
 	 * 変更対象のシートが存在しない場合、ReferenceNotFoundExceptionが発生します。<br>
 	 * 変更後のシート名を持つシートがすでに存在していた場合、そのシートオブジェクトは削除されます。<br>
-	 * 名前を変更したのがデフォルトシートだった場合、名前を変更してもデフォルトシートはそのシートのままです。
+	 * 名前を変更したのがデフォルトシートだった場合、名前を変更してもデフォルトシートはそのシートのままです。<br>
+	 * 前の名前を使っている式は、新しい名前に書き換えます(DESIGN.md 3.22)。
 	 * @param sheetName 変更対象のシート名
 	 * @param newSheetName 変更後のシート名
+	 * @throws IllegalArgumentException 変更後のシート名が正しくない場合
 	 */
 	public void renameSheet(String sheetName, String newSheetName) {
-		// シート名を変更する
-		if (this._sheets.containsKey(sheetName)) {
-			// Sheetオブジェクト内部の名前を変更
-			Sheet sheet = this._sheets.get(sheetName);
-			sheet.setName(newSheetName);
-			// sheets上の管理をnewSheetNameに変える
-			this._sheets.put(newSheetName, this._sheets.get(sheetName));
-			this._sheets.remove(sheetName);
-		} else {
-			throw new ReferenceNotFoundException("no such sheet " + sheetName);
+		Sheet sheet = getSheet(sheetName);
+		if (!Sheet.isValidSheetName(newSheetName)) {
+			throw new IllegalArgumentException("invalid sheet name \"" + newSheetName + "\"");
 		}
+		// 変更前と変更後の名前が同じだったら何もしない
+		if (sheetName.equals(newSheetName)) {
+			return;
+		}
+		// 変更後の名前のシートは、なくなる
+		Sheet overwritten = this._sheets.get(newSheetName);
+		if (overwritten != null) {
+			boolean isCurrent = _resolver.getCurrentSheet() == overwritten;
+			removeSheet(overwritten);
+			if (isCurrent) {
+				_resolver.setCurrentSheet(sheet);
+			}
+		}
+
+		// 前の名前と新しい名前を使っているセルと、このシートのセルは、参照の登録と値が変わる
+		Set<Cell> changed = _resolver.getCellsReferencingSheet(sheetName);
+		String prefix = sheetName + "!";
+		for (Cell cell : changed) {
+			cell.rewriteReferences(name -> name.startsWith(prefix) ? newSheetName + "!" + name.substring(prefix.length()) : name);
+		}
+		changed.addAll(_resolver.getCellsReferencingSheet(newSheetName));
+		changed.addAll(sheet.allCells());
+
+		this._sheets.remove(sheetName);
+		sheet.changeName(newSheetName);
+		this._sheets.put(newSheetName, sheet);
+
+		for (Cell cell : changed) {
+			cell.renewReferences();
+		}
+		// 計算し直さない、読めない式のエラーの、元のセルの名前を直す
+		for (Cell cell : sheet.allCells()) {
+			cell.renewErrorOrigin();
+		}
+		_calculator.recalcReferencingCells(changed);
 	}
 
 	/**
 	 * 引数に指定したシートを削除します。<br>
-	 * 指定したシートが存在しない場合、ReferenceNotFoundExceptionが発生します。
+	 * 指定したシートが存在しない場合、ReferenceNotFoundExceptionが発生します。<br>
+	 * このシートを参照していた式は、参照のエラーになります。同じ名前のシートとセルを作ると直ります(DESIGN.md 3.22)。
 	 * @param sheetName 削除対象のシート名
 	 */
 	public void deleteSheet(String sheetName) {
-		// シートを削除する
-		if (this._sheets.containsKey((sheetName))) {
-			Sheet deleted = this._sheets.remove(sheetName);
-			// 削除したシートがデフォルトシートだった場合、デフォルトシートをnullにする。
-			// デフォルトシートを前に消していると null なので、同じオブジェクトかどうかで比べる(#44)
-			if (_resolver.getCurrentSheet() == deleted) {
-				_resolver.setCurrentSheet(null);
-			}
-		} else {
-			throw new ReferenceNotFoundException("no such sheet " + sheetName);
+		Sheet sheet = getSheet(sheetName);
+		removeSheet(sheet);
+		Set<Cell> changed = _resolver.getCellsReferencingSheet(sheetName);
+		for (Cell cell : changed) {
+			cell.renewReferences();
+		}
+		_calculator.recalcReferencingCells(changed);
+	}
+
+	/**
+	 * シートを一覧から除き、その中の式の参照の登録を取り消します。このシートを参照しているセルは、まだ計算し直しません。
+	 */
+	private void removeSheet(Sheet sheet) {
+		this._sheets.remove(sheet.getName());
+		// 消えるセルの式が、ほかのセルの値が変わったときに計算されないようにする
+		for (Cell cell : sheet.allCells()) {
+			cell.removeReferenceFromResolver();
+		}
+		// 削除したシートがデフォルトシートだった場合、デフォルトシートをnullにする。
+		// デフォルトシートを前に消していると null なので、同じオブジェクトかどうかで比べる(#44)
+		if (_resolver.getCurrentSheet() == sheet) {
+			_resolver.setCurrentSheet(null);
 		}
 	}
 

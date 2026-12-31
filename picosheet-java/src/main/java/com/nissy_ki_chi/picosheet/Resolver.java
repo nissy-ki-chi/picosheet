@@ -262,7 +262,7 @@ class Resolver {
 	 * @param referenceCell 式を持つセル
 	 * @param name 式の中に書かれた名前
 	 */
-	private String getReferenceName(Cell referenceCell, String name) {
+	String getReferenceName(Cell referenceCell, String name) {
 		if (referenceCell instanceof TableCell tableCell && Table.isValidAddressName(name)) {
 			return tableCell.getTable().getFullyQualifiedName() + name;
 		}
@@ -329,6 +329,23 @@ class Resolver {
 	Set<Cell> getDirectReferencingCells(Cell referenceCell) {
 		Set<Cell> set = _references.get(referenceCell.getFullyQualifiedName());
 		return set == null ? Collections.emptySet() : Collections.unmodifiableSet(set);
+	}
+
+	/**
+	 * 指定したシートの中のセル・グループ・テーブルを、直接参照しているセルを返します。<br>
+	 * そのシートの中の式と、ないものを参照している式も含みます。
+	 * @param sheetName シート名。ないシートでもよい
+	 * @return 参照しているセル(新しい集合)
+	 */
+	Set<Cell> getCellsReferencingSheet(String sheetName) {
+		String prefix = sheetName + "!";
+		Set<Cell> referencingCells = new LinkedHashSet<Cell>();
+		for (Map.Entry<String, Set<Cell>> entry : _references.entrySet()) {
+			if (entry.getKey().startsWith(prefix)) {
+				referencingCells.addAll(entry.getValue());
+			}
+		}
+		return referencingCells;
 	}
 
 	/**

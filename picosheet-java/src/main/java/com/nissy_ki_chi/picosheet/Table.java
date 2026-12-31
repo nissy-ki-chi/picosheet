@@ -30,7 +30,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.nissy_ki_chi.picosheet.internal.Expr;
 import com.nissy_ki_chi.picosheet.internal.FormulaParser;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
 import com.nissy_ki_chi.picosheet.internal.TableShift;
@@ -663,39 +662,17 @@ public class Table implements CellGroupReference {
 	 * @return このテーブルへの参照があった場合true
 	 */
 	private boolean shiftReferences(Cell cell, TableShift shift) {
-		if (cell.formula() == null) {
-			return false;
-		}
-		String source = cell.formula().source();
-		StringBuilder newSource = new StringBuilder();
-		int copied = 0;
-		boolean found = false;
-		for (Expr reference : cell.formula().references()) {
-			String name;
-			switch (reference) {
-			case Expr.Reference cellReference -> name = cellReference.reference();
-			case Expr.TableReference tableReference -> name = tableReference.tableReference();
-			default -> {
-				continue;
-			}
-			}
+		boolean[] found = { false };
+		cell.rewriteReferences(name -> {
 			int addressStart = addressStart(cell, name);
 			if (addressStart < 0) {
-				continue;
+				return name;
 			}
-			found = true;
-			String address = name.substring(addressStart);
-			String newAddress = shift.apply(address);
-			if (!address.equals(newAddress)) {
-				newSource.append(source, copied, reference.position())
-						.append(newAddress == null ? FormulaParser.BROKEN_REFERENCE : name.substring(0, addressStart) + newAddress);
-				copied = reference.position() + name.length();
-			}
-		}
-		if (copied > 0) {
-			cell.rewriteFormula(newSource.append(source, copied, source.length()).toString());
-		}
-		return found;
+			found[0] = true;
+			String newAddress = shift.apply(name.substring(addressStart));
+			return newAddress == null ? FormulaParser.BROKEN_REFERENCE : name.substring(0, addressStart) + newAddress;
+		});
+		return found[0];
 	}
 
 	/**
