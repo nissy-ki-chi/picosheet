@@ -35,20 +35,26 @@ class Row {
 	 */
 	private Cell[] _cols;
 	/**
-	 * この行オブジェクトを持っているRowsChunkオブジェクトへの参照
+	 * この行オブジェクトを持っているTableオブジェクトへの参照
 	 */
-	private RowsChunk _chunk;
+	private final Table _table;
+	/**
+	 * この行がTableの何行目か(1から)。途中に行が挿入されると、Tableが付け直す
+	 */
+	private int _rowNumber;
 	
 	/**
-	 * このオブジェクトが属すRowsChunkオブジェクトと、このオブジェクトのカラムサイズを指定してオブジェクトを初期化します。
-	 * @param belongTo このオブジェクトが属すRowsChunkオブジェクト
+	 * このオブジェクトが属すTableオブジェクトと、このオブジェクトのカラムサイズを指定してオブジェクトを初期化します。
+	 * @param belongTo このオブジェクトが属すTableオブジェクト
+	 * @param rowNumber この行がTableの何行目か(1から)
 	 * @param colSize カラムサイズ
 	 */
-	Row(RowsChunk belongTo, int colSize) {
-		if (belongTo == null) throw new NullPointerException("chunkがnullです。");
+	Row(Table belongTo, int rowNumber, int colSize) {
+		if (belongTo == null) throw new NullPointerException("tableがnullです。");
 		if (colSize < 0) throw new IllegalArgumentException("colSizeは1以上でなければなりません。");
 		_colSize = colSize;
-		_chunk = belongTo;
+		_table = belongTo;
+		_rowNumber = rowNumber;
 		_cols = new Cell[_colSize];
 		for (int i = 0; i < _colSize; i++) {
 			_cols[i] = new TableCell(this);
@@ -82,11 +88,27 @@ class Row {
 	}
 	
 	/**
-	 * このオブジェクトが属しているRowsChunkオブジェクトを返します。
-	 * @return このオブジェクトの属すRowsChunkオブジェクト
+	 * このオブジェクトが属しているTableオブジェクトを返します。
+	 * @return このオブジェクトの属すTableオブジェクト
 	 */
-	RowsChunk getChunk() {
-		return _chunk;
+	Table getTable() {
+		return _table;
+	}
+
+	/**
+	 * この行がTableの何行目かを返します。
+	 * @return 行番号(1から)
+	 */
+	int getRowNumber() {
+		return _rowNumber;
+	}
+
+	/**
+	 * 行番号を付け直します。
+	 * @param rowNumber 新しい行番号(1から)
+	 */
+	void setRowNumber(int rowNumber) {
+		_rowNumber = rowNumber;
 	}
 	
 	/**
@@ -122,6 +144,18 @@ class Row {
 	}
 	
 	/**
+	 * このオブジェクトの指定したカラム位置から、指定した数のカラムを削除します。
+	 * @param position 削除する最初のカラムの位置
+	 * @param size 削除するカラム数
+	 */
+	void deleteColumn(int position, int size) {
+		Cell[] newColumns = Arrays.copyOf(_cols, _colSize - size);
+		System.arraycopy(_cols, position - 1 + size, newColumns, position - 1, _colSize - size - (position - 1));
+		_cols = newColumns;
+		_colSize = newColumns.length;
+	}
+	
+	/**
 	 * このオブジェクトの末尾に、指定した数のカラムを追加します。
 	 * @param size 追加するカラム数
 	 */
@@ -132,7 +166,7 @@ class Row {
 		for (int i = 0; i < oldColSize; i++) {
 			newColumns[i] = _cols[i]; 
 		}
-		for (int i = oldColSize; i < _colSize - 1; i++) {
+		for (int i = oldColSize; i < _colSize; i++) {
 			newColumns[i] = new TableCell(this); 
 		}
 		_cols = newColumns;

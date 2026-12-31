@@ -18,6 +18,7 @@ package com.nissy_ki_chi.picosheet;
 
 import java.math.MathContext;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -272,6 +273,17 @@ public class Sheet implements Comparable<Sheet> {
 	}
 
 	/**
+	 * 指定したセルオブジェクトが、いまこのシートにあるかを返します。テーブルの中のセルも調べます。
+	 */
+	boolean holds(Cell cell) {
+		try {
+			return getCell(cell.getName()) == cell;
+		} catch (ReferenceNotFoundException e) {
+			return false;
+		}
+	}
+
+	/**
 	 * すでにあるセルに値をまとめて入れ、入れたセルに依存するセルを1回だけ再計算します(DESIGN.md 3.19)。<br>
 	 * セルはシート名を付けない名前(<code>price</code>、<code>rates#R2C1</code>)で指定します。<br>
 	 * 値には、整数・<code>BigInteger</code>・<code>BigDecimal</code>・<code>double</code>・<code>float</code>・<code>String</code>・
@@ -391,7 +403,8 @@ public class Sheet implements Comparable<Sheet> {
 	/**
 	 * セル名を変更します<br>
 	 * 変更対象のセルが存在しない場合、ReferenceNotFoundExceptionが発生します。<br>
-	 * 変更後のセル名を持つシートがすでに存在していた場合、そのセルオブジェクトは削除されます。
+	 * 変更後のセル名を持つセルがすでに存在していた場合、そのセルオブジェクトは削除されます。<br>
+	 * グループに入っているセルは、名前を変えてもグループに入ったままです。式の中の名前は書き換えません。
 	 * @param cellName 変更対象のセル名
 	 * @param newCellName 変更後のセル名
 	 */
@@ -407,8 +420,12 @@ public class Sheet implements Comparable<Sheet> {
 		}
 
 		// 変更前と変更後の名前が同じだったら何もしない
-		if (cellName.equals(newCellName)) {
+		if (shortCellName.equals(shortNewCellName)) {
 			return;
+		}
+		// 変更後の名前のセルは、なくなる
+		if (this._cells.containsKey(shortNewCellName)) {
+			deleteCell(this._cells.get(shortNewCellName));
 		}
 
 		// Cellオブジェクトの名前を変更
@@ -425,6 +442,13 @@ public class Sheet implements Comparable<Sheet> {
 			cell.setValue(new Value.Error(error.kind(), cell.getFullyQualifiedName(), error.message(), error.position()));
 		}
 
+		// このセルの入ったグループを参照しているセルに、新しい名前で参照を登録し直す
+		for (Group group : this._groups.values()) {
+			if (group.contains(cell)) {
+				group.membersChanged();
+			}
+		}
+
 		// リネーム前のセルを参照していたセル(参照が無くなる)およびリネーム後のセルを参照しているセル(参照エラーだったのが直る)を再計算
 		Calculator calculator = _book.getCalculator();
 		calculator.recalcReferencingCells(oldReferenceCells);
@@ -433,26 +457,47 @@ public class Sheet implements Comparable<Sheet> {
 
 	/**
 	 * セルを削除します<br>
-	 * 指定したセルがシートに存在しない場合、何もしません。
+	 * グループに入っているセルは、グループからも削除します。このセルを参照していたセルは、参照のエラーになります。<br>
+	 * 指定したセルがシートに存在しない場合、何もしません。テーブルの中のセルは削除できないので、何もしません。
 	 * @param cell 削除するセルオブジェクト
 	 */
 	public void deleteCell(Cell cell) {
-		deleteCell(cell.getName());
+		// 同じ名前の、別のセルを消さないようにする
+		if (this._cells.get(cell.getName()) != cell) {
+			return;
+		}
+		this._cells.remove(cell.getName());
+		deleteReferences(List.of(cell));
+		this.getBook().getCalculator().recalcReferencingCells(
+				new ArrayList<Cell>(this.getBook().getResolver().getDirectReferencingCells(cell)));
 	}
 
 	/**
 	 * セルを削除します<br>
-	 * 指定したセルがシートに存在しない場合、何もしません。
+	 * グループに入っているセルは、グループからも削除します。このセルを参照していたセルは、参照のエラーになります。<br>
+	 * 指定したセルがシートに存在しない場合、何もしません。テーブルの中のセルは削除できないので、何もしません。
 	 * @param cellName 削除するセルのセル名
 	 * @throws IllegalArgumentException 完全修飾セル名を指定した際に、シート名がこのシートの名前と異なる場合
 	 */
 	public void deleteCell(String cellName) throws IllegalArgumentException {
 
 		// 完全修飾セル名が渡された場合、シート名がこのシートと異なるならエラー
-		String shortName = getShortName(cellName);
+		Cell cell = this._cells.get(getShortName(cellName));
+		if (cell != null) {
+			deleteCell(cell);
+		}
+	}
 
-		if (this._cells.containsKey(shortName)) {
-			this._cells.remove(shortName);
+	/**
+	 * シートから消えるセルについて、式の中の参照の登録を取り消し、グループからも削除します。
+	 */
+	private void deleteReferences(Collection<Cell> cells) {
+		// 消えるセルの式が、ほかのセルの値が変わったときに計算されないようにする
+		for (Cell cell : cells) {
+			cell.removeReferenceFromResolver();
+		}
+		for (Group group : this._groups.values()) {
+			group.deleteCells(cells);
 		}
 	}
 
@@ -611,13 +656,11 @@ public class Sheet implements Comparable<Sheet> {
 			return this._tables.get(shortTableName);
 		} else {
 			// そうでない場合、新しいテーブルを作成
-			Table table = new Table(shortTableName, colSize, this);
-			table.addRow(rowSize);
+			Table table = new Table(shortTableName, rowSize, colSize, this);
 			this._tables.put(shortTableName, table);
 
-//			// このテーブルを参照している(そして参照できていなかった)セルがある場合、それらのセルを再計算する
-			// TODO: テーブルでのrecalcReferencingCell 実装する
-//			recalcReferencingCell(group);
+			// このテーブルを参照している(そして参照できていなかった)セルがある場合、それらのセルを再計算する
+			table.cellsAdded(table.getCells());
 			return table;
 		}
 	}
@@ -652,29 +695,40 @@ public class Sheet implements Comparable<Sheet> {
 
 
 	/**
-	 * テーブルを削除します。<br>
+	 * テーブルを削除します。グループに入っているテーブルの中のセルは、グループからも削除します。<br>
 	 * 指定したテーブルが存在しない場合、何もしません。
 	 * @param table テーブルオブジェクト
 	 */
 	public void deleteTable(Table table) {
+		if (this._tables.get(table.getName()) != table) {
+			return;
+		}
+		Collection<Cell> cells = table.getCells();
 		this._tables.remove(table.getName());
-		// このグループを参照していた(そして参照できなくなる)セルがある場合、それらのセルを再計算する
-		// TODO: テーブルでのrecalcReferencingCell 実装する
-		//recalcReferencingCell(table);
-
+		deleteReferences(cells);
+		// このテーブルを参照していた(そして参照できなくなる)セルがある場合、それらのセルを再計算する
+		Resolver resolver = this.getBook().getResolver();
+		Set<Cell> referencingCells = resolver.getReferencingCells(table);
+		for (Cell cell : referencingCells) {
+			cell.renewReferences();
+		}
+		for (Cell cell : cells) {
+			referencingCells.addAll(resolver.getDirectReferencingCells(cell));
+		}
+		this.getBook().getCalculator().recalcReferencingCells(referencingCells);
 	}
 
 
 	/**
-	 * テーブルを削除します。<br>
+	 * テーブルを削除します。グループに入っているテーブルの中のセルは、グループからも削除します。<br>
 	 * 指定したテーブルが存在しない場合、何もしません。
 	 * @param tableName テーブル名
 	 */
 	public void deleteTable(String tableName) {
 
-		String shortTableName = getShortName(tableName);
-		if (this._groups.containsKey(shortTableName)) {
-			deleteGroup(_groups.get(shortTableName));
+		Table table = this._tables.get(getShortName(tableName));
+		if (table != null) {
+			deleteTable(table);
 		}
 
 	}
@@ -707,14 +761,7 @@ public class Sheet implements Comparable<Sheet> {
 	 * @param group チェックするグループ
 	 */
 	private void recalcReferencingCell(Group group) {
-		Resolver resolver = this.getBook().getResolver();
-		Calculator calcurator = this.getBook().getCalculator();
-
-		Set<Cell> referencingCells = resolver.getReferencingCells(group);
-		for (Cell cell: referencingCells) {
-			cell.setStatus(CellStatus.REQUIRE_CALCULATION);
-		}
-		calcurator.calc(referencingCells);
+		_book.getCalculator().recalcReferencingCells(_book.getResolver().getReferencingCells(group));
 	}
 
 	/* (非 Javadoc)

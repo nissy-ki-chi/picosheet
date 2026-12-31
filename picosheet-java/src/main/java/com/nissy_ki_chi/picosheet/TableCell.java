@@ -38,7 +38,7 @@ public class TableCell extends Cell {
 	
 	@Override
 	public String getName() {
-		StringBuilder sb = new StringBuilder(_row.getChunk().getTable().getName());
+		StringBuilder sb = new StringBuilder(_row.getTable().getName());
 		sb.append("R").append(getRowNumber()).append("C").append(getColNumber());
 		return sb.toString();
 	}
@@ -56,7 +56,7 @@ public class TableCell extends Cell {
 
 	@Override
 	public Sheet getSheet() {
-		return this._row.getChunk().getTable().getSheet();
+		return this._row.getTable().getSheet();
 	}
 
 	@Override
@@ -88,23 +88,21 @@ public class TableCell extends Cell {
 	 * @return テーブルオブジェクト
 	 */
 	public Table getTable() {
-		return _row.getChunk().getTable();
+		return _row.getTable();
 	}
 	/**
 	 * このセルが、このテーブルの何列目にあるかを返します。
-	 * @return テーブルの列番号
+	 * @return テーブルの列番号。テーブルから削除された列のセルなら-1
 	 */
 	private int getColNumber() {
 		for (int i = 0; i < _row.getColSize(); i++) {
-			if (_row.getCols()[i] == this) return i + 1;
+			if (_row.getCellByIndex(i) == this) return i + 1;
 		}
-		// ここには来ないはず
-		assert(false);
 		return -1;
 	}
 	
 	private int getRowNumber() {
-		return _row.getChunk().getRowNumber(_row);
+		return _row.getRowNumber();
 	}
 
 }

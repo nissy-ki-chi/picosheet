@@ -53,6 +53,10 @@ public final class FormulaParser {
 	 * 日時のリテラル。DATE か DATETIME のすぐ後ろに文字列を書いたもの(DESIGN.md 5.7)
 	 */
 	private static final String DATETIME_PATTERN = "(?i:DATETIME|DATE)\\s*+" + STRING_PATTERN;
+	/**
+	 * 削除されたセルへの参照。行や列を削除したときに、式の中の参照をこれに書き換える(DESIGN.md 3.21)
+	 */
+	public static final String BROKEN_REFERENCE = "#REF!";
 	private static final String FUNCTION_NAME_PATTERN = "[a-zA-Z][a-zA-Z0-9_]*\\(";
 	private static final String ARITHMETIC_OPERATOR_PATTERN = "\\+|-|\\*|/|\\^";
 	private static final String PARENTHESIS_PATTERN = "\\(|\\)";
@@ -78,6 +82,7 @@ public final class FormulaParser {
 														NUMERIC_PATTERN + "|" +
 														STRING_PATTERN + "|" +
 														DATETIME_PATTERN + "|" +
+														BROKEN_REFERENCE + "|" +
 														COMPARISON_OPERATOR_PATTERN + "|" +
 														ARITHMETIC_OPERATOR_PATTERN + "|" +
 														"%" + "|" +
@@ -186,6 +191,9 @@ public final class FormulaParser {
 		}
 		if (_dateTimePattern.matcher(chunk).matches()) {
 			return new Token.Literal(toDateTime(chunk, position), position);
+		}
+		if (chunk.equals(BROKEN_REFERENCE)) {
+			return new Token.Literal(new Value.Error(Value.ErrorKind.INVALID_REFERENCE, "The referenced cell was deleted"), position);
 		}
 		// 真偽値は、名前として切り出した文字列の全体が true か false の場合だけ(大文字と小文字は区別しない)
 		if (_truefalsePattern.matcher(chunk).matches()) {

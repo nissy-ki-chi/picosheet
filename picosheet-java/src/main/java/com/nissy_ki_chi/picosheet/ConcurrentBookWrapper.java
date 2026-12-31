@@ -222,7 +222,7 @@ public class ConcurrentBookWrapper {
 	public void deleteCellsToGroup(String sheetName, String groupName, String[] cellNames) {
 		try {
 			_writeLock.lock();
-			_book.getSheet(sheetName).getGroup(groupName).removeCells(cellNames);
+			_book.getSheet(sheetName).getGroup(groupName).deleteCells(cellNames);
 		} finally {
 			_writeLock.unlock();
 		}

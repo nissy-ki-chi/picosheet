@@ -10,6 +10,7 @@ import java.util.List;
 import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.Sheet;
+import com.nissy_ki_chi.picosheet.Table;
 import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.io.JsonWriter;
 import com.nissy_ki_chi.picosheet.io.TextReadException;
@@ -230,6 +231,43 @@ public class TextWriterTest extends TestCase {
 	}
 
 	/**
+	 * 行や列を挿入・削除したあとの式を書き出し、読み直しても同じ結果になること。#REF! はコメントとして読まれない
+	 */
+	public void testReferencesAfterInsertAndDelete() throws Exception {
+		Book book = read("""
+				sheet s
+				t# =
+				  | 1 | 2 |
+				  | 3 | 4 |
+				  | 5 | R2C1 |
+				a = 1 + t#R2C1    # コメント
+				b = t#R2C1
+				c = SUM(t#R2C1:R2C2, t#)
+				d = t#R3C1 * 2
+				e = "#REF!"
+				""");
+		Table t = book.getSheet("s").getTable("t#");
+		t.deleteRow(2);
+		t.insertRow(1);
+		assertEquals("""
+				book b
+
+				sheet s
+				a = 1 + #REF!
+				b = #REF!
+				c = SUM(#REF!, t#)
+				d = t#R3C1 * 2
+				e = "#REF!"
+				t# =
+				  | | |
+				  | 1 | 2 |
+				  | 5 | #REF! |
+				""".strip().replaceAll("(?s).*?sheet s", ""), write(book).strip().replaceAll("(?s).*?sheet s", ""));
+		roundTrip(book);
+		assertEquals("1", read("a = 1 # REF!").getCell("Sheet1!a").getValueString());
+	}
+
+	/**
 	 * 書けないものを、書き出す順にすべて集めること
 	 */
 	public void testProblems() {
@@ -258,7 +296,6 @@ public class TextWriterTest extends TestCase {
 				"s!d: The number has more digits than the precision of the sheet (3)",
 				"s!f: Text contains an unpaired surrogate",
 				"s!true: 'true' cannot be used as a cell name",
-				"s!g@: Cell 'z' no longer exists in the sheet",
 				"s!g@: Label contains a line break",
 				"s!t#R1C2: Text contains a line break",
 				"s!t#: Label contains a line break",

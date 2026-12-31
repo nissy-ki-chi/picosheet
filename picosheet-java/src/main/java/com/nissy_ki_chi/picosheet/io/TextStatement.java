@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
+import com.nissy_ki_chi.picosheet.internal.FormulaParser;
 import com.nissy_ki_chi.picosheet.io.TextReadException.Problem;
 
 /**
@@ -120,7 +121,7 @@ final class TextStatement {
 				// "" は、閉じてすぐ開くのと同じことになるので、区別しなくてよい
 				quote = quote < 0 ? i : -1;
 			} else if (quote < 0) {
-				if (c == '#' && isSpace(line.charAt(i - 1))) {
+				if (c == '#' && isSpace(line.charAt(i - 1)) && !line.startsWith(FormulaParser.BROKEN_REFERENCE, i)) {
 					// コメント。行頭の # は、ここに来る前に読み飛ばしている
 					end = i;
 				} else if (c == '(' || c == '[') {

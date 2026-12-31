@@ -22,9 +22,8 @@
 ### 結果が間違っている、または書いた式が通らないもの
 | # | 種類 | 内容 | 再現例 | 関係する箇所 |
 |---|---|---|---|---|
-| 7 | 不具合 | `addRow()` を呼んでも `getRowSize()` が増えず、追加した行のセルも使えない（2026-12-06 に再確認） | 3行のテーブル `t#` で `addRow()` → `getRowSize()` が3のまま。`getResolver().getCell("t#R4C1")` → `ReferenceNotFoundException` | `Table.addRow`、`RowsChunk` |
 | 18 | 仕様 | `^` の指数が整数でないときは `double` に変換して計算するので、`BigDecimal` の精度が失われる（2026-12-06 に再確認。指数が整数なら `BigDecimal` のまま計算する） | `2^0.5` → `1.414213562373095`（`MathContext` が34桁でも16桁） | `Evaluator.power` |
-| 42 | 不具合 | `XMLReaderTest_input2.xml` を `XMLReader.read` で読むと、テーブルを作るところで例外になる（どのテストも読んでいなかったので気づかなかった。2026-12-06 に見つけた。原因は未調査） | `new XMLReader().read(new FileInputStream("src/test/resources/XMLReaderTest_input2.xml"))` → `IllegalArgumentException: indexは0以上でなければなりません。` | `XMLReader.createTable`、`Table.getCell`、`RowsChunk.getRowByIndex` |
+| 42 | 不具合 | `XMLReaderTest_input2.xml` を `XMLReader.read` で読むと、テーブルのセルを読むところで例外になる。原因は、このファイルの行と列の番号が、0 から始まる古い形で書かれていること（`num="0"`、`newTable#R0C0`）。番号を 1 からに直すと正しく読めることを確かめた（2026-12-31）。ファイルを直して、テストで読むようにする | `new XMLReader().read(new FileInputStream("src/test/resources/XMLReaderTest_input2.xml"))` → `IllegalArgumentException: rowPosは1以上でなければなりません。0` | `XMLReaderTest_input2.xml`、`XMLReaderTest` |
 
 ### 作りの問題・足りない機能
 | # | 種類 | 内容 | 関係する箇所 |
@@ -47,6 +46,17 @@
 | 40 | 機能 | AIや人が計算を確かめるための機能がない。値がどのセルから計算されたかをたどれない。セルの数や依存の深さに上限を付けられない | 値の由来（依存しているセル）をたどれるAPIを用意する。セルの数や依存の深さに上限を設定できるようにする | `Resolver`、`Calculator` | 旧 #32 |
 
 ## 対応済み
+- 行と列の挿入・削除での参照の扱い（旧 #49、2026-12-31。DESIGN.md 3.21）。Excel と同じように、式の中の参照を書き換えるようにした
+  - `Table.deleteRow`・`deleteColumn` を作った。消えたセルへの参照は `#REF!` になる
+  - `insertColumn` で最後の列の前に挿入できない問題を直した
+  - グループの中のセルの名前が変わると、再計算されなかったり、別のセルと取り違えたりする問題を直した
+  - シートからセルを消してもグループに残り、参照していた式も再計算されない問題を直した
+  - `Group.removeCell`・`removeCells` の名前を `deleteCell`・`deleteCells` に変えた
+- テーブルの行の不具合（旧 #7、2026-12-31。DESIGN.md 3.20）。行の持ち方を `RowsChunk` から `ArrayList` に変えた。次の不具合が直った
+  - `addRow()` で足した行ができない。21行以上のテーブルに空の行が20行増え、40行以上では21行目からあとの行が使えない（`TableTest.testRowSizes`）
+  - `addColumn()` で足した最後の列のセルが `null` になる。`insertRow()` が例外になることがある
+  - テーブルを作る・行や列を足す・消すときに、テーブルを参照している式が再計算されない
+  - `deleteTable(String)` でテーブルが消えない
 - `SUM` と `AVERAGE` が範囲の中の日時を無視することの検討（旧 #48、2026-12-27）。日時の合計にはほとんど意味がないので、今の動きを仕様とした（EXCEL_COMPATIBILITY.md 1.2、2.1）
 - AIエージェントが計算の道具として使うための入出力がなかった問題（旧 #39、旧 #5、旧 #8。DESIGN.md 5章）。定義の読み込み `TextReader`（2026-12-23）、入力値だけの読み込み `readValues` と結果を JSON にする `JsonWriter`（2026-12-26）、定義の書き出し `TextWriter`（2026-12-27）を作った（`TextReaderTest`、`JsonWriterTest`、`TextWriterTest`）
 - 値を1つ入れるたびに再計算し、止める手段がブック全体のフラグしかなかった問題（旧 #32、2026-12-24。DESIGN.md 3.19）。`Book.setValues(Map)` と `Sheet.setValues(Map)` を作り、すでにあるセルに値をまとめて入れて、依存するセルだけを1回で再計算するようにした。誤りが1つでもあれば何も変えず、`InvalidValuesException` ですべて知らせる（`SetValuesTest`）

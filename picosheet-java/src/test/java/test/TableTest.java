@@ -144,40 +144,223 @@ public class TableTest extends TestCase {
 	}
 
 	public void testDeleteTable(){
-		// テーブルを削除できること
+		// テーブルを、名前でもオブジェクトでも削除できること
 		sheet.addTable("newTable#", 2, 2);
 		sheet.deleteTable("newTable#");
-		try {
-			sheet.getTable("newTable#");
-		} catch (ReferenceNotFoundException e) {
-			// OK
-		}
+		assertFalse(sheet.tableExists("newTable#"));
+		Table newTable = sheet.addTable("newTable#", 2, 2);
+		sheet.deleteTable("mySheet!newTable#");
+		assertFalse(sheet.tableExists("newTable#"));
+		// もう消えているテーブルのオブジェクトで、同じ名前の新しいテーブルは消えない
+		Table second = sheet.addTable("newTable#", 1, 1);
+		sheet.deleteTable(newTable);
+		assertSame(second, sheet.getTable("newTable#"));
+		sheet.deleteTable(second);
+		assertFalse(sheet.tableExists("newTable#"));
 	}
 
 	public void testDeleteTable2(){
 		// 存在しないテーブルを削除しようとした場合、何も起こらないこと
 		sheet.addTable("newTable#", 2, 2);
-		sheet.deleteTable("newTable#");
-		try {
-			sheet.getTable("newTable#");
-		} catch (ReferenceNotFoundException e) {
-			// NG
-			fail();
+		sheet.deleteTable("nothing#");
+		assertTrue(sheet.tableExists("newTable#"));
+	}
+
+	/**
+	 * テーブルを作ると、先に書いた式が再計算され、消すと参照のエラーになること
+	 */
+	public void testFormulaFollowsTableCreationAndDeletion() {
+		Cell sum = sheet.addCell("sum").setFormula("SUM(later#)");
+		Cell one = sheet.addCell("one").setFormula("later#R2C1+1");
+		assertEquals(ErrorKind.INVALID_REFERENCE, sum.getValue().asErrorKind());
+		Table later = sheet.addTable("later#", 2, 1);
+		assertEquals("0", sum.getValueString());
+		assertEquals("1", one.getValueString());
+		later.getCell(2, 1).setNumberValue(5);
+		assertEquals("5", sum.getValueString());
+		assertEquals("6", one.getValueString());
+		later.getCell(1, 1).setFormula("SUM(myTable#)+R2C1");
+		assertEquals("10", sum.getValueString());
+		sheet.deleteTable("later#");
+		assertEquals(ErrorKind.INVALID_REFERENCE, sum.getValue().asErrorKind());
+		assertEquals(ErrorKind.INVALID_REFERENCE, one.getValue().asErrorKind());
+		// 同じ名前で作り直せる
+		sheet.addTable("later#", 1, 1).getCell(1, 1).setNumberValue(3);
+		assertEquals("3", sum.getValueString());
+		assertEquals(ErrorKind.INVALID_REFERENCE, one.getValue().asErrorKind());
+	}
+
+	/**
+	 * どの行数でも、指定したとおりの行ができ、すべての行を読み書きできること(#7。前は20行ごとの境目で壊れていた)
+	 */
+	public void testRowSizes() {
+		for (int size : new int[] { 1, 19, 20, 21, 39, 40, 41, 60, 61, 1000 }) {
+			String name = "size" + size + "#";
+			assertRows(sheet.addTable(name, size, 2), name, size);
+			for (int added : new int[] { 1, 5, 20, 21, 40 }) {
+				String addedName = "size" + size + "plus" + added + "#";
+				assertRows(sheet.addTable(addedName, size, 2).addRow(added), addedName, size + added);
+			}
 		}
+	}
+
+	private void assertRows(Table target, String name, int size) {
+		assertEquals(name, size, target.getRowSize());
+		assertEquals(name, size * 2, target.getCells().size());
+		for (int row = 1; row <= size; row++) {
+			assertEquals(name + "R" + row + "C2", target.getCell(row, 2).getName());
+			assertSame(target.getCell(row, 2), sheet.getCell(name + "R" + row + "C2"));
+		}
+		target.getCell(size, 1).setNumberValue(size);
+		Cell sum = sheet.addCell("sum").setFormula("SUM(" + name + ")");
+		assertEquals(String.valueOf(size), sum.getValueString());
+		assertEquals(String.valueOf(size * 2 - 1), sheet.addCell("blank").setFormula("COUNTIF(" + name + ",\"=\")").getValueString());
+	}
+
+	/**
+	 * 行を足すと、足した行も参照している式の計算に入ること
+	 */
+	public void testAddRowRecalculates() {
+		Table t = sheet.addTable("t#", 3, 1);
+		Cell sum = sheet.addCell("sum").setFormula("SUM(t#)");
+		Cell column = sheet.addCell("column").setFormula("COUNT(t#RxC1)");
+		Cell fixed = sheet.addCell("fixed").setFormula("SUM(t#R1C1:R4C1)");
+		Cell fourth = sheet.addCell("fourth").setFormula("t#R4C1");
+		Cell inTable = t.getCell(1, 1).setFormula("R4C1*2");
+		assertEquals(ErrorKind.INVALID_REFERENCE, fourth.getValue().asErrorKind());
+		assertEquals(ErrorKind.INVALID_REFERENCE, inTable.getValue().asErrorKind());
+		assertEquals(ErrorKind.INVALID_REFERENCE, fixed.getValue().asErrorKind());
+		t.addRow();
+		assertTrue(fourth.getValue() instanceof Value.Empty);
+		t.getCell(4, 1).setNumberValue(10);
+		assertEquals("10", fourth.getValueString());
+		assertEquals("20", inTable.getValueString());
+		assertEquals("30", sum.getValueString());
+		assertEquals("30", fixed.getValueString());
+		assertEquals("2", column.getValueString());
+		t.addRow(30);
+		t.getCell(34, 1).setNumberValue(1);
+		assertEquals("31", sum.getValueString());
+		assertEquals("30", fixed.getValueString());
+		assertEquals("3", column.getValueString());
+	}
+
+	/**
+	 * 再計算を止めている間に行を足しても、再開すると正しくなること
+	 */
+	public void testAddRowWhileRecalcIsDisabled() {
+		Table t = sheet.addTable("t#", 1, 1);
+		Cell sum = sheet.addCell("sum").setFormula("SUM(t#)");
+		book.recalcDisable();
+		t.addRow(25);
+		t.getCell(26, 1).setNumberValue(7);
+		book.recalcEnable();
+		assertEquals("7", sum.getValueString());
+		t.getCell(26, 1).setNumberValue(8);
+		assertEquals("8", sum.getValueString());
 	}
 
 	public void testAddRow() {
 		// テーブルに行を追加できること
+		table.getCell(15, 10).setNumberValue(3);
 		table.addRow();
+		assertEquals(16, table.getRowSize());
 		table.addRow(1);
 		table.addRow(100);
+		assertEquals(117, table.getRowSize());
+		assertEquals(new BigDecimal("3"), table.getCell(15, 10).getValue().asNumber());
+		assertTrue(table.getCell(117, 10).getValue() instanceof Value.Empty);
+		for (int count : new int[] { 0, -1 }) {
+			try {
+				table.addRow(count);
+				fail();
+			} catch (IllegalArgumentException e) {
+				assertEquals(117, table.getRowSize());
+			}
+		}
+	}
+
+	/**
+	 * 列を足すと、足した列のセルがすべて使え、式の計算にも入ること
+	 */
+	public void testAddColumnCells() {
+		Table t = sheet.addTable("t#", 2, 2);
+		Cell sum = sheet.addCell("sum").setFormula("SUM(t#R2Cx)");
+		Cell third = sheet.addCell("third").setFormula("t#R2C3");
+		assertEquals(ErrorKind.INVALID_REFERENCE, third.getValue().asErrorKind());
+		t.addColumn();
+		assertEquals("t#R2C3", t.getCell(2, 3).getName());
+		t.getCell(2, 3).setNumberValue(4);
+		assertEquals("4", sum.getValueString());
+		assertEquals("4", third.getValueString());
+		t.addColumn(3);
+		assertEquals(6, t.getColSize());
+		for (int column = 1; column <= 6; column++) {
+			assertEquals("t#R1C" + column, t.getCell(1, column).getName());
+		}
+		t.getCell(2, 6).setNumberValue(1);
+		assertEquals("5", sum.getValueString());
+		// 後から足した行も、同じ列数になる
+		t.addRow();
+		assertEquals("t#R3C6", t.getCell(3, 6).getName());
+	}
+
+	/**
+	 * どの位置に挿入しても行がずれ、式は同じセルを指し続けること
+	 */
+	public void testInsertRowPositions() {
+		for (int size : new int[] { 3, 20, 45 }) {
+			for (int position : new int[] { 1, 2, size, size + 1, size + 10 }) {
+				String name = "ins" + size + "at" + position + "#";
+				Table t = sheet.addTable(name, size, 1);
+				for (int row = 1; row <= size; row++) {
+					t.getCell(row, 1).setNumberValue(row);
+				}
+				Cell sum = sheet.addCell("sum").setFormula("SUM(" + name + ")");
+				Cell last = sheet.addCell("last").setFormula(name + "R" + size + "C1");
+				t.insertRow(position, 5);
+				assertEquals(size + 5, t.getRowSize());
+				int inserted = Math.min(position, size + 1);
+				for (int row = 1; row <= size + 5; row++) {
+					String expected = row < inserted ? String.valueOf(row) : row < inserted + 5 ? "" : String.valueOf(row - 5);
+					assertEquals(name + row, expected, t.getCell(row, 1).getValueString());
+					assertEquals(name + "R" + row + "C1", t.getCell(row, 1).getName());
+				}
+				assertEquals(String.valueOf(size), last.getValueString());
+				t.getCell(inserted, 1).setNumberValue(1000);
+				assertEquals(String.valueOf(size * (size + 1) / 2 + 1000), sum.getValueString());
+			}
+		}
 		try {
-			table.addRow(-1);
+			table.insertRow(0);
+			fail();
 		} catch (IllegalArgumentException e) {
 			// OK
-			return;
 		}
-		fail();
+		try {
+			table.insertColumn(0);
+			fail();
+		} catch (IllegalArgumentException e) {
+			// OK
+		}
+	}
+
+	/**
+	 * 列を挿入しても、式は同じセルを指し続けること。最後の列の前にも挿入できること
+	 */
+	public void testInsertColumnRecalculates() {
+		Table t = sheet.addTable("t#", 1, 3);
+		for (int column = 1; column <= 3; column++) {
+			t.getCell(1, column).setNumberValue(column);
+		}
+		Cell third = sheet.addCell("third").setFormula("t#R1C3");
+		Cell sum = sheet.addCell("sum").setFormula("SUM(t#)");
+		t.insertColumn(3);
+		assertEquals("3", third.getValueString());
+		assertEquals("=t#R1C4", third.getFormula());
+		assertEquals("t#R1C4", t.getCell(1, 4).getName());
+		t.getCell(1, 4).setNumberValue(30);
+		assertEquals("33", sum.getValueString());
 	}
 
 	public void testAddColumn() {
@@ -306,7 +489,7 @@ public class TableTest extends TestCase {
 	public void testInsertColumn3() {
 		// テーブルの列数より大きな挿入位置指定でエラーになること
 		try {
-			table.insertColumn(10);
+			table.insertColumn(11);
 		} catch (IllegalArgumentException e) {
 			// OK
 			return;
@@ -743,6 +926,236 @@ public class TableTest extends TestCase {
 		s.getCell("t#R1C1").setFormula("1+2");
 		book.recalcEnable();
 		assertEquals("3", s.getCell("t#R1C1").getValueString());
+	}
+
+	/**
+	 * 挿入・削除での参照の書き換えが、Excel 16 で調べた結果と同じになること(DESIGN.md 3.21)
+	 */
+	public void testReferencesAreShiftedLikeExcel() {
+		// 元の参照、3行目に1行挿入、3行目を削除、3行目から2行削除
+		String[][] expected = {
+				{ "R2", "R2", "R2", "R2" },
+				{ "R3", "R4", null, null },
+				{ "R5", "R6", "R4", "R3" },
+				{ "R1:R5", "R1:R6", "R1:R4", "R1:R3" },
+				{ "R3:R5", "R4:R6", "R3:R4", "R3:R3" },
+				{ "R1:R2", "R1:R2", "R1:R2", "R1:R2" },
+				{ "R1:R3", "R1:R4", "R1:R2", "R1:R2" },
+				{ "R3:R3", "R4:R4", null, null },
+				{ "R2:R3", "R2:R4", "R2:R2", "R2:R2" },
+				{ "R2:R4", "R2:R5", "R2:R3", "R2:R2" },
+				{ "R3:R4", "R4:R5", "R3:R3", null },
+				// 「最後まで」と「すべて」。Excel には同じ書き方がないので、上の決まりから決めた
+				{ "R3:Rx", "R4:Rx", "R3:Rx", "R3:Rx" },
+				{ "R1:Rx", "R1:Rx", "R1:Rx", "R1:Rx" },
+				{ "Rx", "Rx", "Rx", "Rx" },
+		};
+		for (boolean rows : new boolean[] { true, false }) {
+			for (int change = 1; change <= 3; change++) {
+				Sheet s = new Book("b").addSheet("s");
+				Table t = s.addTable("t#", 8, 8);
+				for (int i = 0; i < expected.length; i++) {
+					s.addCell("c" + i).setFormula("1 + SUM( " + address(expected[i][0], rows) + ",2 )");
+				}
+				if (change == 1) {
+					assertSame(t, rows ? t.insertRow(3) : t.insertColumn(3));
+				} else {
+					assertSame(t, rows ? t.deleteRow(3, change - 1) : t.deleteColumn(3, change - 1));
+				}
+				for (int i = 0; i < expected.length; i++) {
+					Cell cell = s.getCell("c" + i);
+					String address = expected[i][change];
+					// 空白など、参照のほかの部分はそのまま残る
+					assertEquals("=1 + SUM( " + (address == null ? "#REF!" : address(address, rows)) + ",2 )", cell.getFormula());
+					if (address == null) {
+						assertEquals(ErrorKind.INVALID_REFERENCE, cell.getValue().asErrorKind());
+					} else {
+						assertEquals("3", cell.getValueString());
+					}
+				}
+			}
+		}
+		// 最後まで残っていた行がすべて消える
+		Table t = sheet.addTable("t#", 3, 1);
+		Cell tail = sheet.addCell("tail").setFormula("SUM(t#R3C1:RxC1)");
+		t.deleteRow(3);
+		assertEquals("=SUM(#REF!)", tail.getFormula());
+	}
+
+	/** R2:R5 を t#R2C1:R5C1 (行)か t#R1C2:R1C5 (列)にする */
+	private static String address(String index, boolean rows) {
+		return "t#" + (rows ? index.replaceAll("R([0-9x]+)", "R$1C1") : index.replaceAll("R([0-9x]+)", "R1C$1"));
+	}
+
+	/**
+	 * 別のシートの式、テーブルの中の式、文字列、似た名前のテーブルを正しく見分けること
+	 */
+	public void testShiftedReferencesInOtherPlaces() {
+		Table t = sheet.addTable("t#", 3, 2);
+		sheet.addTable("tt#", 3, 2);
+		Sheet other = book.addSheet("other");
+		other.addTable("t#", 3, 2).getCell(1, 1).setFormula("R3C1+mySheet!t#R3C1");
+		Cell own = other.addCell("own").setFormula("t#R3C1");
+		t.getCell(3, 1).setNumberValue(5);
+		Cell inTable = t.getCell(3, 2).setFormula("R3C1*2");
+		Cell text = sheet.addCell("text").setFormula("\"t#R3C1\"&t#R3C1&mySheet!t#R3C1&tt#R3C1");
+		Cell broken = t.getCell(3, 1);
+		t.insertRow(2);
+		assertEquals("=R3C1+mySheet!t#R4C1", other.getCell("t#R1C1").getFormula());
+		assertEquals("=t#R3C1", own.getFormula());
+		assertEquals("=R4C1*2", inTable.getFormula());
+		assertEquals("10", inTable.getValueString());
+		assertEquals("=\"t#R3C1\"&t#R4C1&mySheet!t#R4C1&tt#R3C1", text.getFormula());
+		broken.setNumberValue(6);
+		assertEquals("12", inTable.getValueString());
+		assertEquals("6", other.getCell("t#R1C1").getValueString());
+		// #REF! になった式は、そのあと何をしてもエラーのまま
+		t.deleteColumn(1);
+		assertEquals("=#REF!*2", inTable.getFormula());
+		assertEquals("t#R4C1", inTable.getName());
+		assertEquals(ErrorKind.INVALID_REFERENCE, inTable.getValue().asErrorKind());
+		assertEquals("=R3C1+#REF!", other.getCell("t#R1C1").getFormula());
+		inTable.setFormula(inTable.getFormula());
+		assertEquals(ErrorKind.INVALID_REFERENCE, inTable.getValue().asErrorKind());
+	}
+
+	/**
+	 * 表を受け取る引数が #REF! になっても、参照のエラーになること
+	 */
+	public void testBrokenReferenceInAreaArgument() {
+		Table t = sheet.addTable("t#", 3, 2);
+		Cell lookup = sheet.addCell("lookup").setFormula("VLOOKUP(1, t#R2C1:R2C2, 2, FALSE)");
+		Cell caught = sheet.addCell("caught").setFormula("IFERROR(t#R2C1, 9)");
+		t.deleteRow(2);
+		assertEquals("=VLOOKUP(1, #REF!, 2, FALSE)", lookup.getFormula());
+		assertEquals(ErrorKind.INVALID_REFERENCE, lookup.getValue().asErrorKind());
+		assertEquals("9", caught.getValueString());
+	}
+
+	/**
+	 * 動いたセルのエラーの元のセルの名前が、新しい名前になること。読めない式のセルも同じ
+	 */
+	public void testErrorOriginMovesWithRow() {
+		Table t = sheet.addTable("t#", 2, 1);
+		t.getCell(1, 1).setFormula("1/0");
+		t.getCell(2, 1).setFormula("1+");
+		sheet.addCell("copy").setFormula("t#R2C1");
+		t.insertRow(1);
+		assertEquals(java.util.List.of(t.getCell(2, 1), t.getCell(3, 1)), sheet.getErrorOriginCells());
+		assertEquals("mySheet!t#R3C1", ((Value.Error) sheet.getCell("copy").getValue()).origin());
+	}
+
+	public void testDeleteRowAndColumnArguments() {
+		Table t = sheet.addTable("t#", 3, 3);
+		int[][] invalid = { { 0, 1 }, { -1, 1 }, { 4, 1 }, { 3, 2 }, { 1, 0 }, { 1, -1 }, { 1, 3 }, { 2, Integer.MAX_VALUE } };
+		for (int[] arguments : invalid) {
+			try {
+				t.deleteRow(arguments[0], arguments[1]);
+				fail();
+			} catch (IllegalArgumentException e) {
+				assertEquals(3, t.getRowSize());
+			}
+			try {
+				t.deleteColumn(arguments[0], arguments[1]);
+				fail();
+			} catch (IllegalArgumentException e) {
+				assertEquals(3, t.getColSize());
+			}
+		}
+	}
+
+	/**
+	 * 再計算を止めている間は計算せず、再開すると正しくなること
+	 */
+	public void testStructureChangesWhileRecalcIsDisabled() {
+		Table t = sheet.addTable("t#", 3, 1);
+		t.getCell(3, 1).setNumberValue(4);
+		Cell copy = sheet.addCell("copy").setFormula("t#R3C1*2");
+		book.recalcDisable();
+		t.deleteRow(1).insertRow(1, 4);
+		t.getCell(6, 1).setNumberValue(5);
+		assertEquals("8", copy.getValueString());
+		book.recalcEnable();
+		assertEquals("=t#R6C1*2", copy.getFormula());
+		assertEquals("10", copy.getValueString());
+	}
+
+	/**
+	 * 挿入・削除をでたらめに繰り返しても、どの式も最初に指していたセルを指し続けること
+	 */
+	public void testRandomStructureChanges() {
+		java.util.Random random = new java.util.Random(49);
+		for (int round = 0; round < 150; round++) {
+			Sheet s = new Book("b").addSheet("s");
+			int rowSize = 1 + random.nextInt(6);
+			int colSize = 1 + random.nextInt(6);
+			Table t = s.addTable("t#", rowSize, colSize);
+			com.nissy_ki_chi.picosheet.Group group = s.addGroup("g@");
+			Cell[][] cells = new Cell[rowSize][colSize];
+			java.util.Set<Cell> members = new java.util.HashSet<>();
+			for (int r = 0; r < rowSize; r++) {
+				for (int c = 0; c < colSize; c++) {
+					cells[r][c] = t.getCell(r + 1, c + 1);
+					s.addCell("ref_" + r + "_" + c).setFormula("t#R" + (r + 1) + "C" + (c + 1));
+					if (random.nextBoolean()) {
+						group.addCell(cells[r][c]);
+						members.add(cells[r][c]);
+					}
+				}
+			}
+			int r1 = random.nextInt(rowSize), r2 = r1 + random.nextInt(rowSize - r1);
+			int c1 = random.nextInt(colSize), c2 = c1 + random.nextInt(colSize - c1);
+			Cell range = s.addCell("range").setFormula(
+					"SUM(t#R" + (r1 + 1) + "C" + (c1 + 1) + ":R" + (r2 + 1) + "C" + (c2 + 1) + ")");
+			Cell all = s.addCell("all").setFormula("SUM(t#)");
+			Cell grouped = s.addCell("grouped").setFormula("SUM(g@)");
+			for (int step = 0; step < 6; step++) {
+				int count = 1 + random.nextInt(2);
+				switch (random.nextInt(4)) {
+				case 0 -> t.insertRow(1 + random.nextInt(t.getRowSize()), count);
+				case 1 -> t.insertColumn(1 + random.nextInt(t.getColSize()), count);
+				case 2 -> {
+					if (count < t.getRowSize()) t.deleteRow(1 + random.nextInt(t.getRowSize() - count + 1), count);
+				}
+				default -> {
+					if (count < t.getColSize()) t.deleteColumn(1 + random.nextInt(t.getColSize() - count + 1), count);
+				}
+				}
+				java.util.Set<Cell> alive = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+				alive.addAll(t.getCells());
+				int allSum = 0, rangeSum = 0, groupSum = 0;
+				boolean rangeRows = false, rangeCols = false;
+				// 挿入・削除のあとで値を変えて、参照の登録も正しいことを確かめる
+				for (int r = 0; r < rowSize; r++) {
+					for (int c = 0; c < colSize; c++) {
+						if (!alive.contains(cells[r][c])) continue;
+						int value = random.nextInt(1000);
+						cells[r][c].setNumberValue(value);
+						allSum += value;
+						if (members.contains(cells[r][c])) groupSum += value;
+						if (r1 <= r && r <= r2 && c1 <= c && c <= c2) rangeSum += value;
+						if (r1 <= r && r <= r2) rangeRows = true;
+						if (c1 <= c && c <= c2) rangeCols = true;
+					}
+				}
+				for (int r = 0; r < rowSize; r++) {
+					for (int c = 0; c < colSize; c++) {
+						Cell ref = s.getCell("ref_" + r + "_" + c);
+						if (alive.contains(cells[r][c])) {
+							assertEquals("=" + cells[r][c].getName(), ref.getFormula());
+							assertEquals(cells[r][c].getValueString(), ref.getValueString());
+						} else {
+							assertEquals("=#REF!", ref.getFormula());
+						}
+					}
+				}
+				assertEquals(String.valueOf(allSum), all.getValueString());
+				assertEquals(String.valueOf(groupSum), grouped.getValueString());
+				if (rangeRows && rangeCols) {
+					assertEquals(String.valueOf(rangeSum), range.getValueString());
+				}
+			}
+		}
 	}
 
 }

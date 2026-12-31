@@ -234,7 +234,7 @@ switch (cell.getValue()) {
 |---|---|---|
 | `DIVIDE_BY_ZERO` | `#DIV/0!` | 0で割った |
 | `WRONG_VALUE` | `#VALUE!` | 演算子や関数に合わない種類の値、引数の個数の誤り |
-| `INVALID_REFERENCE` | `#REF!` | 存在しないセルの参照、テーブルの範囲の外 |
+| `INVALID_REFERENCE` | `#REF!` | 存在しないセルの参照、テーブルの範囲の外、削除した行や列への参照（式の中の `#REF!`） |
 | `UNRECOGNIZED_NAME` | `#NAME?` | 登録されていない関数 |
 | `INVALID_NUMBER` | `#NUM!` | `0^0`、`SQRT(-1)`、日時の範囲の外など |
 | `NOT_AVAILABLE` | `#N/A` | |
@@ -361,7 +361,13 @@ s.addCell("eastTotal").setFormula("SUM(east@)");
 - `recalcDisable()` の間に式を入れたセルは、値が空のまま `getStatus()` が `REQUIRE_CALCULATION` になります。`recalcEnable()` を呼ぶまで値を読まないでください。
 - `t.getCell(0, 0)` のように0を渡すと例外になります。
 - `Group.addCell(String)` は、グループのあるシートからセルを探します。別のシートのセルはグループに入れられません（`IllegalArgumentException`）。
-- テーブルの `addRow()` は、呼んでも `getRowSize()` が増えず、追加したはずの行のセルも使えません（#7）。テーブルは最初に必要な大きさで作ってください。
+- テーブルには `addRow(行数)` と `addColumn(列数)` で行と列を足せます。`SUM(t#)` のようにテーブルを参照している式は、足したセルも入れて再計算されます。たくさん足すときは、1行ずつではなくまとめて足してください。
+- 途中に行や列を入れるには `insertRow(位置, 行数)` と `insertColumn(位置, 列数)`、消すには `deleteRow(位置, 行数)` と `deleteColumn(位置, 列数)` を使います（行数と列数を省くと1つ）。
+  - **式の中の参照は、Excel と同じように書き換わります**。3行目に1行挿入すると、`t#R3C1` は `t#R4C1` に、`t#R1C1:R5C1` は `t#R1C1:R6C1` になります。消えたセルへの参照は `#REF!` になり、値は `INVALID_REFERENCE` です。`getFormula()` は書き換えたあとの式を返します。
+  - Java のコードや入力値のファイルに書いた名前（`setValues` の `"t#R3C1"` など）は書き換わりません。挿入や削除のあとは、新しい番号で指定してください。
+  - 行や列をすべて消すことはできません（`IllegalArgumentException`）。テーブルごと `Sheet.deleteTable` で消してください。
+- セルを消すには `Sheet.deleteCell` を使います。グループからも消え、そのセルを参照していた式は `INVALID_REFERENCE` になります。グループから外すだけなら `Group.deleteCell` を使います（セルはシートに残る）。
+- `Sheet.renameCell` でセルの名前を変えても、グループには入ったままです。式の中の名前は書き換わらないので、前の名前を使う式は `INVALID_REFERENCE` になります。
 - 循環参照は、実際に計算で読んだ参照で判断します。`IF` の使わない側を通る循環は、循環になりません（Excel と同じ）。
 
 ---
@@ -449,7 +455,7 @@ Book copy = new TextReader().read(text);
 - 式は元の文字列のまま、式でないセルは**今の値**を書きます。属性は、既定値と違うものだけです。
 - シートは名前の順、シートの中はセル、グループ、テーブルの順で、それぞれ名前の順です。**元の定義の順番とコメントは残りません。** 残したい説明は `label` に書いてください。
 - 値だけの式（`=5`）は `(5)` と書きます。`book` の `uses` は書きません。
-- 書けないものがあれば `TextWriteException`（検査例外）を投げます。`getProblems()` で、すべての名前と理由を得られます。書けないもの：改行を含む文字列とラベル、組になっていないサロゲートを含む文字列とラベル、読めない式、`TRUE`・`FALSE` という名前のセル、丸め方の `UNNECESSARY`、シートの有効桁数より桁の多い数値、シートから消したセルが残っているグループ。
+- 書けないものがあれば `TextWriteException`（検査例外）を投げます。`getProblems()` で、すべての名前と理由を得られます。書けないもの：改行を含む文字列とラベル、組になっていないサロゲートを含む文字列とラベル、読めない式、`TRUE`・`FALSE` という名前のセル、丸め方の `UNNECESSARY`、シートの有効桁数より桁の多い数値。
 - ない名前の参照や登録されていない関数を使う式も書きます。読み直すときは `keepFormulaErrors(true)` にしてください。
 
 ### ほかの形式

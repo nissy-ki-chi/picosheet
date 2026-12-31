@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -48,6 +49,12 @@ class Resolver {
 	 */
 	private Map<String, Set<Cell>> _references;
 
+	/**
+	 * 参照しているセルから、_references に登録した名前を引くMap。<br>
+	 * 参照先の名前が変わったあとでも、登録をもれなく取り消すために使う
+	 */
+	private Map<Cell, Set<String>> _registeredNames;
+
 
 	@SuppressWarnings("unused")
 	private Resolver() {
@@ -60,6 +67,7 @@ class Resolver {
 	Resolver(Book book) {
 		_book = book;
 		_references = new HashMap<String, Set<Cell>>();
+		_registeredNames = new HashMap<Cell, Set<String>>();
 	}
 
 	/**
@@ -269,25 +277,25 @@ class Resolver {
 	void registReferences(Cell referenceCell, String referencesCellName) {
 
 		String fqn = getReferenceName(referenceCell, referencesCellName);
-		if (! _references.containsKey(fqn)) {
-			_references.put(fqn, new LinkedHashSet<Cell>());
-		}
-		_references.get(fqn).add(referenceCell);
+		_references.computeIfAbsent(fqn, name -> new LinkedHashSet<Cell>()).add(referenceCell);
+		_registeredNames.computeIfAbsent(referenceCell, cell -> new HashSet<String>()).add(fqn);
 	}
 
 	/**
-	 * このセルの、他のセルへの参照の登録を取り消します
-	 * @param referenceCell 他のセルを参照していたセルオブジェクト
-	 * @param referencesCellName 参照の登録を取り消すセル名
+	 * このセルの、他のセル・グループ・テーブルへの参照の登録を、すべて取り消します
+	 * @param referenceCell 参照していたセルオブジェクト
 	 */
-	void removeReferences(Cell referenceCell, String referencesCellName) {
-
-		String fqn = getReferenceName(referenceCell, referencesCellName);
-		if (_references.containsKey(fqn)) {
-			_references.get(fqn).remove(referenceCell);
-			//このセルを参照しているセルが1つも無くなった場合、_referencesから削除する
-			if (_references.get(fqn).size() == 0) {
-				_references.remove(fqn);
+	void removeReferences(Cell referenceCell) {
+		Set<String> names = _registeredNames.remove(referenceCell);
+		if (names == null) {
+			return;
+		}
+		for (String name : names) {
+			Set<Cell> cells = _references.get(name);
+			cells.remove(referenceCell);
+			// 参照しているセルが1つも無くなった場合、_referencesから削除する
+			if (cells.isEmpty()) {
+				_references.remove(name);
 			}
 		}
 	}

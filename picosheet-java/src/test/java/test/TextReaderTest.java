@@ -39,6 +39,7 @@ import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.Value.ErrorKind;
 import com.nissy_ki_chi.picosheet.io.TextReadException;
 import com.nissy_ki_chi.picosheet.io.TextReader;
+import com.nissy_ki_chi.picosheet.io.TextWriter;
 
 import junit.framework.TestCase;
 
@@ -77,6 +78,23 @@ public class TextReaderTest extends TestCase {
 		return FunctionRegistry.withBuiltins().register("TAX", FunctionSpec.of(ParameterKind.VALUE),
 				(args, context) -> new Value.Numeric(((Argument.Single) args.get(0)).value().asNumber()
 						.multiply(new BigDecimal("1.1"), context.mathContext())));
+	}
+
+	/**
+	 * 20行を超えるテーブルを読んで書き出しても、行が増えたり減ったりしないこと(#7)
+	 */
+	public void testLargeTable() throws Exception {
+		StringBuilder text = new StringBuilder("sheet main\nt# =\n");
+		for (int row = 1; row <= 50; row++) {
+			text.append("  | ").append(row).append(" |\n");
+		}
+		text.append("total = SUM(t#)\n");
+		Book book = read(text.toString());
+		assertEquals(50, book.getSheet("main").getTable("t#").getRowSize());
+		assertEquals("1275", value(book, "main!total"));
+		Book again = read(new TextWriter().write(book));
+		assertEquals(50, again.getSheet("main").getTable("t#").getRowSize());
+		assertEquals("1275", value(again, "main!total"));
 	}
 
 	/**

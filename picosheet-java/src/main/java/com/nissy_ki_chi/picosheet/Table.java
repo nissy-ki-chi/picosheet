@@ -20,13 +20,20 @@
 package com.nissy_ki_chi.picosheet;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.nissy_ki_chi.picosheet.internal.Expr;
+import com.nissy_ki_chi.picosheet.internal.FormulaParser;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
+import com.nissy_ki_chi.picosheet.internal.TableShift;
 
 /**
  * セルの行列を表すオブジェクトです。<br>
@@ -164,38 +171,33 @@ public class Table implements CellGroupReference {
 	private static Pattern _fullyQualifiedtableNameWithRangePattern = Pattern.compile(FULLY_QUALIFIED_TABLE_NAME_WITH_RANGE_PATTERN);
 
 	/**
-	 * テーブルの行方向のデータを保持するオブジェクトチェーンの、最初の要素
+	 * テーブルの行。行番号から直接取り出せるように ArrayList で持ち、各行に自分の行番号も持たせる(DESIGN.md 3.20)
 	 */
-	private RowsChunk _rowsChunkHead;
-	
+	private final List<Row> _rows = new ArrayList<Row>();
+
+
 	/**
-	 * テーブルの行方向のデータを保持するオブジェクトチェーンの、最後の要素 
-	 */
-	private RowsChunk _rowsChunkTail;
-	
-	
-	/**
-	 * テーブル名とシートオブジェクト、カラムサイズを指定してオブジェクトを作成します。
+	 * テーブル名とシートオブジェクト、行数、カラムサイズを指定してオブジェクトを作成します。
 	 * @param tableName テーブル名
+	 * @param rowSize テーブルの行数
 	 * @param colSize テーブルの列数
 	 * @param sheet このテーブルを持っているSheetオブジェクトへの参照
 	 * @throws IllegalArgumentException
 	 */
-	Table(String tableName, int colSize, Sheet sheet) throws IllegalArgumentException {
+	Table(String tableName, int rowSize, int colSize, Sheet sheet) throws IllegalArgumentException {
 
 		validateTableName(tableName);
 
-		// colSizeは1以上でなければならない
-		if (colSize < 1) {
-			throw new IllegalArgumentException("invalid col size. " +
-					" col=" + Integer.toString(colSize));
+		// rowSizeとcolSizeは1以上でなければならない
+		if (rowSize < 1 || colSize < 1) {
+			throw new IllegalArgumentException("invalid table size. " +
+					" row=" + Integer.toString(rowSize) + " col=" + Integer.toString(colSize));
 		}
 
 		_name = tableName;
 		_colSize = colSize;
-		_rowsChunkHead = new RowsChunk(this, 1, null);
-		_rowsChunkTail = _rowsChunkHead;
 		_sheet = sheet;
+		createRows(0, rowSize);
 	}
 	
 	/**
@@ -357,7 +359,8 @@ public class Table implements CellGroupReference {
 	}
 
 	/**
-	 * このテーブルの行方向の末尾に新しい行を指定した行数だけ追加します。
+	 * このテーブルの行方向の末尾に新しい行を指定した行数だけ追加します。<br>
+	 * このテーブルを参照しているセルは再計算されます。たくさんの行を足すときは、1行ずつではなくまとめて足すと速くなります。
 	 * @param addRowCount 追加する行数
 	 * @return このテーブル
 	 * @throws IllegalArgumentException 行数の指定が1未満の場合
@@ -369,8 +372,56 @@ public class Table implements CellGroupReference {
 			throw new IllegalArgumentException("invalid addRowCount: " + Integer.toString(addRowCount));
 		}
 
-		_rowsChunkTail = _rowsChunkTail.addRow(addRowCount);
+		int oldRowSize = getRowSize();
+		createRows(oldRowSize, addRowCount);
+		cellsAdded(cellsInRows(oldRowSize, getRowSize()));
 		return this;
+	}
+
+	/**
+	 * 新しい行を作って入れ、後ろの行の番号を付け直します。参照の登録と再計算はしません。
+	 * @param index 入れる位置(0から)
+	 * @param count 行数
+	 */
+	private void createRows(int index, int count) {
+		List<Row> newRows = new ArrayList<Row>(count);
+		for (int i = 0; i < count; i++) {
+			newRows.add(new Row(this, index + i + 1, _colSize));
+		}
+		_rows.addAll(index, newRows);
+		for (int i = index + count; i < _rows.size(); i++) {
+			_rows.get(i).setRowNumber(i + 1);
+		}
+	}
+
+	/**
+	 * 指定した行のセルを、行ごとの順に返します。
+	 * @param from 最初の行(0から)
+	 * @param to 最後の行の次(0から)
+	 */
+	private List<Cell> cellsInRows(int from, int to) {
+		List<Cell> cells = new ArrayList<Cell>((to - from) * _colSize);
+		for (Row row : _rows.subList(from, to)) {
+			cells.addAll(Arrays.asList(row.getCols()));
+		}
+		return cells;
+	}
+
+	/**
+	 * セルが増えたときに、このテーブルを参照しているセルの参照を登録し直し、再計算します。<br>
+	 * 渡したセルの式と、渡したセルを名前(t#R4C1)で参照しているセルも再計算します。
+	 * まだなかったセルを参照していて、エラーになっていたセルも、これで直ります。
+	 * @param newCells 新しくできたセル
+	 */
+	void cellsAdded(Collection<Cell> newCells) {
+		Book book = _sheet.getBook();
+		// 範囲(t# や t#RxC1)で参照しているセルに、増えたセルへの参照も登録する
+		Set<Cell> targets = book.getResolver().getReferencingCells(this);
+		for (Cell cell : targets) {
+			cell.registerReferences();
+		}
+		targets.addAll(newCells);
+		book.getCalculator().recalcReferencingCells(targets);
 	}
 
 	/**
@@ -395,118 +446,270 @@ public class Table implements CellGroupReference {
 		}
 		
 		// すべての行に対し、末尾に列を追加する
+		int oldColSize = _colSize;
 		_colSize += addColumnCount;
-		RowsChunk targetChunk = _rowsChunkHead;
-		while (targetChunk != null) {
-			Row targetRow;
-			for (int i = 0; i < targetChunk.getFilledCount(); i++) {
-				targetRow = targetChunk.getRowByIndex(i);
-				targetRow.addColumn(addColumnCount);
+		List<Cell> newCells = new ArrayList<Cell>(_rows.size() * addColumnCount);
+		for (Row row : _rows) {
+			row.addColumn(addColumnCount);
+			for (int i = oldColSize; i < _colSize; i++) {
+				newCells.add(row.getCellByIndex(i));
 			}
-			targetChunk = targetChunk.getAfter();
 		}
+		cellsAdded(newCells);
 		return this;
 	}
 	
-	/**このテーブルの指定した位置に、指定した行数の行を挿入します。
-	 * @param rowPos 挿入する位置
+	/**このテーブルの指定した位置に、指定した行数の行を挿入します。挿入位置がテーブルの行数より大きい場合、テーブルの末尾に追加されます。<br>
+	 * ブックの中の式の参照は、同じセルを指し続けるように書き換えます。3行目に1行挿入すると、<code>t#R3C1</code>は<code>t#R4C1</code>に、
+	 * <code>t#R1C1:R5C1</code>は<code>t#R1C1:R6C1</code>になります。
+	 * @param rowPos 挿入する位置(1から)
 	 * @param insertRowCount 挿入する行数
 	 * @return このテーブル
+	 * @throws IllegalArgumentException 位置か行数が1未満の場合
 	 */
 	public Table insertRow(int rowPos, int insertRowCount) {
 	
-		if (rowPos < 0) throw new IllegalArgumentException("rowPosは0以上でなければなりません。" + rowPos);
+		if (rowPos < 1) throw new IllegalArgumentException("rowPosは1以上でなければなりません。" + rowPos);
 		if (insertRowCount < 1) throw new IllegalArgumentException("insertRowCountは1以上でなければなりません。" + insertRowCount);
 
-		RowsChunk targetChunk = this._rowsChunkHead;
-		while (targetChunk != null) {
-			// 目的の行を含むRowsChunkが見つかるか、最後のRowsChunkまで来たらtargetChunk決定
-			if (rowPos <= targetChunk.getLastRowNum()) break;
-			if (targetChunk.getAfter() == null) break;
-			targetChunk = targetChunk.getAfter();
+		if (getRowSize() < rowPos) {
+			return addRow(insertRowCount);
 		}
-	
-		// このRowsChunkの挿入ポイントより後ろにRowがあれば、それを新しいRowsChunkに移す
-		int cutPoint = rowPos - targetChunk.getBeginRowNum();
-		RowsChunk devidedChunk = null;
-		if (cutPoint < targetChunk.getFilledCount()) {
-			devidedChunk = new RowsChunk(this, rowPos, targetChunk, cutPoint);
-			targetChunk.eraseRowsAfter(cutPoint);
-		}
-		
-		// 行を挿入…targetChunkに対して行の追加を行う
-		RowsChunk addRowLast = targetChunk.addRow(insertRowCount);
-
-		// 挿入ポイント以降の行番号情報をずらす
-		RowsChunk renumTarget; 
-		if (devidedChunk != null) {
-			addRowLast.setAfter(devidedChunk);
-			renumTarget = devidedChunk;
-		} else {
-			addRowLast.setAfter(targetChunk.getAfter());
-			renumTarget = addRowLast;
-		}
-		do {
-			renumTarget.setBeginRowNum(renumTarget.getBeginRowNum() + insertRowCount);
-			_rowsChunkTail = renumTarget;
-		} while ((renumTarget = renumTarget.getAfter()) != null);
-		
+		TableShift shift = new TableShift(TableShift.Axis.ROW, rowPos, insertRowCount, false, getRowSize());
+		changeStructure(shift, List.of(), () -> createRows(rowPos - 1, insertRowCount));
 		return this;
 	}
-	
-	
-	
+
 	/**
 	 * このテーブルの指定した位置に1行挿入します。挿入位置がテーブルの行数より大きい場合、テーブルの末尾に1行追加されます。
-	 * @param rowPos 挿入する位置
+	 * @param rowPos 挿入する位置(1から)
 	 * @return このテーブル
 	 */
 	public Table insertRow(int rowPos) {
-		if ((0 <= rowPos) && (this.getRowSize() < rowPos)) return addRow();
 		return insertRow(rowPos, 1);
 	}
 
 
 	/**このテーブルの指定した位置に1列挿入します。
-	 * @param rowPos 挿入する位置
+	 * @param columnPos 挿入する位置(1から)
 	 * @return このテーブル
+	 * @throws IllegalArgumentException 位置がテーブルの外の場合
 	 */
 	public Table insertColumn(int columnPos) {
 
 		return insertColumn(columnPos, 1);
 	}
 
-	/**このテーブルの指定した位置に、指定した列数の列を挿入します。
-	 * @param columnPos 挿入する位置
+	/**このテーブルの指定した位置に、指定した列数の列を挿入します。末尾に足すときは{@link #addColumn(int)}を使います。<br>
+	 * ブックの中の式の参照は、同じセルを指し続けるように書き換えます。
+	 * @param columnPos 挿入する位置(1から)
 	 * @param size 挿入する列数
 	 * @return このテーブル
+	 * @throws IllegalArgumentException 位置がテーブルの外の場合や、列数が1未満の場合
 	 */
 	public Table insertColumn(int columnPos, int size) {
-		// columnPosがマイナスであってはならない
-		if (columnPos < 0) {
-			throw new IllegalArgumentException("ingalid columnPos: " + Integer.toString(columnPos));
-		}
-		// columnPosがテーブルの最大列以上であってはならない
-		if (_colSize <= columnPos) {
+		if (columnPos < 1 || _colSize < columnPos) {
 			throw new IllegalArgumentException("invalid columnPos: " + Integer.toString(columnPos) + " table columnsize: " + Integer.toString(_colSize));
 		}
-		// insertColumnCountが1以下であってはならない
 		if (size < 1) {
-			throw new IllegalArgumentException("ingalid insertColumnCount: " + Integer.toString(size));
+			throw new IllegalArgumentException("invalid insertColumnCount: " + Integer.toString(size));
 		}
-		
-		// すべての行に対し、指定位置に列を挿入する
-		_colSize += size;
-		RowsChunk targetChunk = _rowsChunkHead;
-		while (targetChunk != null) {
-			Row targetRow;
-			for (int i = 0; i < targetChunk.getFilledCount(); i++) {
-				targetRow = targetChunk.getRowByIndex(i);
-				targetRow.insertColumn(columnPos, size);
+
+		TableShift shift = new TableShift(TableShift.Axis.COLUMN, columnPos, size, false, _colSize);
+		changeStructure(shift, List.of(), () -> {
+			_colSize += size;
+			for (Row row : _rows) {
+				row.insertColumn(columnPos, size);
 			}
-			targetChunk = targetChunk.getAfter();
-		}
+		});
 		return this;
+	}
+
+	/**
+	 * このテーブルの指定した位置の行を1行削除します。
+	 * @param rowPos 削除する位置(1から)
+	 * @return このテーブル
+	 * @throws IllegalArgumentException 位置がテーブルの外の場合や、行が1つも残らなくなる場合
+	 * @see #deleteRow(int, int)
+	 */
+	public Table deleteRow(int rowPos) {
+		return deleteRow(rowPos, 1);
+	}
+
+	/**
+	 * このテーブルの指定した位置から、指定した行数の行を削除します。<br>
+	 * ブックの中の式の参照は、同じセルを指し続けるように書き換えます。3行目を削除すると、<code>t#R4C1</code>は<code>t#R3C1</code>に、
+	 * <code>t#R1C1:R5C1</code>は<code>t#R1C1:R4C1</code>になります。
+	 * 削除したセルへの参照は<code>#REF!</code>に書き換え、式の値は参照のエラーになります。<br>
+	 * 削除したセルがグループに入っていれば、グループからも削除します。
+	 * @param rowPos 削除する最初の位置(1から)
+	 * @param count 削除する行数
+	 * @return このテーブル
+	 * @throws IllegalArgumentException 削除する行がテーブルの外にある場合や、行が1つも残らなくなる場合。
+	 *         テーブルごと消すときは{@link Sheet#deleteTable(Table)}を使う
+	 */
+	public Table deleteRow(int rowPos, int count) {
+		checkDeletion("row", rowPos, count, getRowSize());
+
+		TableShift shift = new TableShift(TableShift.Axis.ROW, rowPos, count, true, getRowSize());
+		List<Row> deletedRows = _rows.subList(rowPos - 1, rowPos - 1 + count);
+		changeStructure(shift, cellsInRows(rowPos - 1, rowPos - 1 + count), () -> {
+			for (Row row : deletedRows) {
+				// 後から残ったセルと同じ名前にならないようにする
+				row.setRowNumber(-1);
+			}
+			deletedRows.clear();
+			for (int i = rowPos - 1; i < _rows.size(); i++) {
+				_rows.get(i).setRowNumber(i + 1);
+			}
+		});
+		return this;
+	}
+
+	/**
+	 * このテーブルの指定した位置の列を1列削除します。
+	 * @param columnPos 削除する位置(1から)
+	 * @return このテーブル
+	 * @throws IllegalArgumentException 位置がテーブルの外の場合や、列が1つも残らなくなる場合
+	 * @see #deleteColumn(int, int)
+	 */
+	public Table deleteColumn(int columnPos) {
+		return deleteColumn(columnPos, 1);
+	}
+
+	/**
+	 * このテーブルの指定した位置から、指定した列数の列を削除します。<br>
+	 * 式の中の参照とグループの扱いは、{@link #deleteRow(int, int)}と同じです。
+	 * @param columnPos 削除する最初の位置(1から)
+	 * @param count 削除する列数
+	 * @return このテーブル
+	 * @throws IllegalArgumentException 削除する列がテーブルの外にある場合や、列が1つも残らなくなる場合
+	 */
+	public Table deleteColumn(int columnPos, int count) {
+		checkDeletion("column", columnPos, count, _colSize);
+
+		List<Cell> deletedCells = new ArrayList<Cell>(_rows.size() * count);
+		for (Row row : _rows) {
+			for (int i = 0; i < count; i++) {
+				deletedCells.add(row.getCellByPosition(columnPos + i));
+			}
+		}
+		TableShift shift = new TableShift(TableShift.Axis.COLUMN, columnPos, count, true, _colSize);
+		changeStructure(shift, deletedCells, () -> {
+			_colSize -= count;
+			for (Row row : _rows) {
+				row.deleteColumn(columnPos, count);
+			}
+		});
+		return this;
+	}
+
+	private static void checkDeletion(String axis, int position, int count, int size) {
+		// 足し算にすると、大きな数であふれる
+		if (position < 1 || count < 1 || size < position || size - position + 1 < count) {
+			throw new IllegalArgumentException("Cannot delete " + count + " " + axis + "(s) at " + position
+					+ ": the table has " + size);
+		}
+		if (count == size) {
+			throw new IllegalArgumentException("Cannot delete all " + axis + "s; delete the table instead");
+		}
+	}
+
+	/**
+	 * 行か列の挿入・削除と、それに合わせた参照の書き換えと再計算をします(DESIGN.md 3.21)。
+	 * @param shift 番号の動き
+	 * @param deletedCells 削除するセル
+	 * @param change テーブルの中身を変える処理
+	 */
+	private void changeStructure(TableShift shift, List<Cell> deletedCells, Runnable change) {
+		Book book = _sheet.getBook();
+		Set<Cell> deleted = new HashSet<Cell>(deletedCells);
+		for (Cell cell : deleted) {
+			cell.removeReferenceFromResolver();
+		}
+
+		// このテーブルを参照しているセル。グループを通して参照しているものも含む
+		Set<Cell> referencingCells = new LinkedHashSet<Cell>();
+		for (Group group : _sheet.getGroups()) {
+			if (group.getCells().stream().anyMatch(cell -> cell instanceof TableCell member && member.getTable() == this)) {
+				referencingCells.addAll(book.getResolver().getReferencingCells(group));
+				group.removeMembers(deleted);
+			}
+		}
+		for (Sheet sheet : book.getSheets()) {
+			for (Cell cell : sheet.allCells()) {
+				if (!deleted.contains(cell) && shiftReferences(cell, shift)) {
+					referencingCells.add(cell);
+				}
+			}
+		}
+
+		change.run();
+
+		for (Cell cell : referencingCells) {
+			cell.renewReferences();
+		}
+		// 動いたセルで起きたエラーは、元のセルの名前も変わるので、テーブルの中のセルも計算し直す
+		Collection<Cell> cells = getCells();
+		for (Cell cell : cells) {
+			cell.renewErrorOrigin();
+		}
+		referencingCells.addAll(cells);
+		book.getCalculator().recalcReferencingCells(referencingCells);
+	}
+
+	/**
+	 * セルの式の中の、このテーブルへの参照を書き換えます。参照のほかの部分は、書かれたとおりに残します。
+	 * @return このテーブルへの参照があった場合true
+	 */
+	private boolean shiftReferences(Cell cell, TableShift shift) {
+		if (cell.formula() == null) {
+			return false;
+		}
+		String source = cell.formula().source();
+		StringBuilder newSource = new StringBuilder();
+		int copied = 0;
+		boolean found = false;
+		for (Expr reference : cell.formula().references()) {
+			String name;
+			switch (reference) {
+			case Expr.Reference cellReference -> name = cellReference.reference();
+			case Expr.TableReference tableReference -> name = tableReference.tableReference();
+			default -> {
+				continue;
+			}
+			}
+			int addressStart = addressStart(cell, name);
+			if (addressStart < 0) {
+				continue;
+			}
+			found = true;
+			String address = name.substring(addressStart);
+			String newAddress = shift.apply(address);
+			if (!address.equals(newAddress)) {
+				newSource.append(source, copied, reference.position())
+						.append(newAddress == null ? FormulaParser.BROKEN_REFERENCE : name.substring(0, addressStart) + newAddress);
+				copied = reference.position() + name.length();
+			}
+		}
+		if (copied > 0) {
+			cell.rewriteFormula(newSource.append(source, copied, source.length()).toString());
+		}
+		return found;
+	}
+
+	/**
+	 * 式の中の名前がこのテーブルを指すなら、名前の中で位置や範囲(R1C1など)が始まる場所を返します。指していなければ-1を返します。
+	 */
+	private int addressStart(Cell cell, String name) {
+		int sharp = name.indexOf('#');
+		if (sharp < 0) {
+			// テーブルの中の式では、R1C1 だけでそのテーブルのセルを指す
+			return cell instanceof TableCell tableCell && tableCell.getTable() == this && isValidAddressName(name) ? 0 : -1;
+		}
+		String tableName = name.substring(0, sharp + 1);
+		String fullName = tableName.contains("!") ? tableName : cell.getSheet().getName() + "!" + tableName;
+		return fullName.equals(getFullyQualifiedName()) ? sharp + 1 : -1;
 	}
 
 
@@ -515,7 +718,7 @@ public class Table implements CellGroupReference {
 	 * @return このテーブルの行数
 	 */
 	public int getRowSize() {
-		return this._rowsChunkTail.getLastRowNum();
+		return _rows.size();
 	}
 
 	/**
@@ -601,7 +804,7 @@ public class Table implements CellGroupReference {
 			// RnCxあるいはRxCnの場合、1行もしくは1列選択
 			if (rowFromStr.equals("x")) {
 				rowFrom = 1;
-				rowTo = _rowsChunkTail.getLastRowNum();
+				rowTo = getRowSize();
 			} else {
 				rowFrom = Integer.parseInt(rowFromStr);
 				rowTo = rowFrom;
@@ -627,7 +830,7 @@ public class Table implements CellGroupReference {
 			colFrom = Integer.parseInt(colFromStr);
 			// To側は空の指定の場合がある
 			if (rowToStr.equals("x")) {
-				rowTo = _rowsChunkTail.getLastRowNum();
+				rowTo = getRowSize();
 			} else {
 				rowTo = Integer.parseInt(rowToStr);
 			}
@@ -658,17 +861,7 @@ public class Table implements CellGroupReference {
 		if (getRowSize() < rowPos) throw new IllegalArgumentException("rowPosが大きすぎます。" + rowPos);
 		if (_colSize < colPos) throw new IllegalArgumentException("colPosが大きすぎます。" + colPos);
 		
-		RowsChunk targetChunk = this._rowsChunkHead;
-		while (targetChunk != null) {
-			if (rowPos <= targetChunk.getLastRowNum()) {
-				Row row = targetChunk.getRowByIndex(rowPos - targetChunk.getBeginRowNum());
-				return row.getCellByPosition(colPos);
-			}
-			targetChunk = targetChunk.getAfter();
-		}
-		// ここには来ない
-		assert(false);
-		return null;
+		return _rows.get(rowPos - 1).getCellByPosition(colPos);
 	}
 
 	/**
@@ -697,18 +890,7 @@ public class Table implements CellGroupReference {
 	 * @see com.nissy_ki_chi.picosheet.CellGroupReference#getCells()
 	 */
 	public Collection<Cell> getCells() {
-		List<Cell> cells = new ArrayList<Cell>(this._colSize * this._rowsChunkTail.getLastRowNum());
-		RowsChunk targetChunk = this._rowsChunkHead;
-		while (targetChunk != null) {
-			for (int i = 0; i < targetChunk.getFilledCount(); i++) {
-				Row row = targetChunk.getRowByIndex(i);
-					for (Cell c: row.getCols()) {
-						cells.add(c);
-				}
-			}
-			targetChunk = targetChunk.getAfter();
-		}
-		return cells;
+		return cellsInRows(0, _rows.size());
 	}
 
 }

@@ -157,7 +157,7 @@ class Calculator {
 
 		// このセルを参照しているセルがある場合、それらも再計算が必要
 		// このセルを参照しているすべてのセル(=再計算が必要なセル)を取得して再計算する
-		recalculate(List.of(cell));
+		calc(cell);
 	}
 
 	/**
@@ -171,8 +171,10 @@ class Calculator {
 				refCell.setStatus(CellStatus.REQUIRE_CALCULATION);
 			}
 		}
-		// 再計算対象となったセルを計算する
-		recalculate(recalcCells);
+		// 再計算が許可されていれば、再計算対象となったセルを計算する
+		if (this._recalcEnabled) {
+			recalculate(recalcCells);
+		}
 
 	}
 

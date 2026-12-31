@@ -30,7 +30,6 @@ import java.util.function.Function;
 import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.Group;
-import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
 import com.nissy_ki_chi.picosheet.Value;
@@ -109,7 +108,7 @@ public class TextWriter {
 			_text.append("\nsheet ").append(sheet.getName()).append(attributes(" ", attributes)).append('\n');
 
 			sorted(sheet.getCells(), Cell::getName).forEach(this::writeCell);
-			sorted(sheet.getGroups(), Group::getName).forEach(group -> writeGroup(sheet, group));
+			sorted(sheet.getGroups(), Group::getName).forEach(this::writeGroup);
 			sorted(sheet.getTables(), Table::getName).forEach(this::writeTable);
 		}
 
@@ -125,27 +124,15 @@ public class TextWriter {
 					.append(attributes(" ", attributes)).append('\n');
 		}
 
-		private void writeGroup(Sheet sheet, Group group) {
+		private void writeGroup(Group group) {
 			List<String> members = new ArrayList<>();
 			for (Cell cell : sorted(group.getCells(), Cell::getName)) {
-				if (!isInSheet(sheet, cell)) {
-					// セルを消しても、グループには残っている
-					addProblem(group.getFullyQualifiedName(), "Cell '" + cell.getName() + "' no longer exists in the sheet");
-				}
 				members.add(cell.getName());
 			}
 			List<String> attributes = new ArrayList<>();
 			addLabel(attributes, group.getFullyQualifiedName(), group.getLabel());
 			_text.append(group.getName()).append(members.isEmpty() ? " =" : " = ").append(String.join(", ", members))
 					.append(attributes(" ", attributes)).append('\n');
-		}
-
-		private static boolean isInSheet(Sheet sheet, Cell cell) {
-			try {
-				return sheet.getCell(cell.getName()) == cell;
-			} catch (ReferenceNotFoundException e) {
-				return false;
-			}
 		}
 
 		private void writeTable(Table table) {

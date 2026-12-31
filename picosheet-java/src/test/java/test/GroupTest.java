@@ -17,12 +17,14 @@
 package test;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.Group;
 import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.Sheet;
+import com.nissy_ki_chi.picosheet.Table;
 import com.nissy_ki_chi.picosheet.Cell.CellStatus;
 import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.Value.ErrorKind;
@@ -258,9 +260,9 @@ public class GroupTest extends TestCase {
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
 		assertEquals(sheet.getCell("calcCell").getValue().asNumber(), new BigDecimal("63"));
 
-		group1.removeCell("cell1");
+		group1.deleteCell("cell1");
 		assertEquals(new BigDecimal("53"), sheet.getCell("calcCell").getValue().asNumber());
-		group1.removeCell(sheet.getCell("cell2"));
+		group1.deleteCell(sheet.getCell("cell2"));
 		assertEquals(new BigDecimal("33"), sheet.getCell("calcCell").getValue().asNumber());
 
 	}
@@ -273,9 +275,9 @@ public class GroupTest extends TestCase {
 		Cell calcCell = sheet.addCell("calcCell").setFormula("1+SUM(group1@)+2");
 		assertEquals(new BigDecimal("33"), sheet.getCell("calcCell").getValue().asNumber());
 
-		group1.removeCell("cell1");
+		group1.deleteCell("cell1");
 		assertEquals(new BigDecimal("23"), sheet.getCell("calcCell").getValue().asNumber());
-		group1.removeCell(sheet.getCell("cell2"));
+		group1.deleteCell(sheet.getCell("cell2"));
 		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().asNumber());
 
 	}
@@ -298,7 +300,7 @@ public class GroupTest extends TestCase {
 
 		Cell calcCell = sheet.getCell("calcCell").setFormula("1+SUM(group1@)+2");
 		assertEquals(new BigDecimal("13"), sheet.addCell("calcCell").getValue().asNumber());
-		sheet.getGroup("group1@").removeCell("cell1");
+		sheet.getGroup("group1@").deleteCell("cell1");
 		assertEquals(new BigDecimal("3"), sheet.getCell("calcCell").getValue().asNumber());
 		// ちなみに、グループのメンバからはずされたセルは元のまま存在していなければならない
 		assertEquals(new BigDecimal("10"), sheet.getCell("cell1").getValue().asNumber());
@@ -353,5 +355,110 @@ public class GroupTest extends TestCase {
 
 	}
 
+	/**
+	 * シートからセルを削除すると、グループからも削除され、参照していた式が再計算されること
+	 */
+	public void testDeleteCellFromSheet() {
+		Group group = sheet.addGroup("g@").addCell(sheet.addCell("a").setNumberValue(1)).addCell(sheet.addCell("b").setNumberValue(2));
+		Group other = sheet.addGroup("h@").addCell("a");
+		Cell sum = sheet.addCell("sum").setFormula("SUM(g@)");
+		Cell direct = sheet.addCell("direct").setFormula("a+1");
+		Cell a = sheet.getCell("a");
+		sheet.deleteCell("a");
+		assertEquals(List.of(sheet.getCell("b")), List.copyOf(group.getCells()));
+		assertTrue(other.getCells().isEmpty());
+		assertEquals("2", sum.getValueString());
+		assertEquals(ErrorKind.INVALID_REFERENCE, direct.getValue().asErrorKind());
+		// 作り直したセルは、別のセルなのでグループには入らない。古いセルを渡しても、新しいセルは消えない
+		Cell newCell = sheet.addCell("a").setNumberValue(10);
+		assertEquals("2", sum.getValueString());
+		assertEquals("11", direct.getValueString());
+		sheet.deleteCell(a);
+		assertSame(newCell, sheet.getCell("a"));
+		try {
+			group.addCell(a);
+			fail();
+		} catch (IllegalArgumentException e) {
+			assertEquals(1, group.getCells().size());
+		}
+	}
+
+	/**
+	 * 式の入ったセルを削除すると、参照先が変わっても計算されないこと
+	 */
+	public void testDeletedFormulaIsNotCalculated() {
+		sheet.addCell("a").setNumberValue(1);
+		Cell formula = sheet.addCell("f").setFormula("a*2");
+		sheet.deleteCell("f");
+		sheet.getCell("a").setNumberValue(5);
+		assertEquals("2", formula.getValueString());
+	}
+
+	/**
+	 * 名前を変えたセルはグループに残り、値を変えると再計算されること
+	 */
+	public void testRenameCellInGroup() {
+		Group group = sheet.addGroup("g@").addCell(sheet.addCell("a").setNumberValue(1));
+		Cell sum = sheet.addCell("sum").setFormula("SUM(g@)");
+		sheet.renameCell("a", "z");
+		sheet.getCell("z").setNumberValue(3);
+		assertEquals("3", sum.getValueString());
+		group.addCell(sheet.addCell("a").setNumberValue(5));
+		assertEquals("8", sum.getValueString());
+		// すでにあるセルの名前にすると、そのセルは削除され、グループからも消える
+		sheet.renameCell("a", "z");
+		assertEquals("5", sum.getValueString());
+		assertEquals(1, group.getCells().size());
+		// シート名を付けて同じ名前にしても、セルは消えない
+		sheet.renameCell("z", "mySheet!z".replace("mySheet", sheet.getName()));
+		assertEquals("5", sheet.getCell("z").getValueString());
+		group.deleteCell("z");
+		assertEquals("0", sum.getValueString());
+	}
+
+	/**
+	 * テーブルの中のセルは、挿入・削除で名前が変わってもグループに残り、削除されたセルはグループから消えること
+	 */
+	public void testTableCellsInGroup() {
+		Table t = sheet.addTable("t#", 3, 1);
+		for (int row = 1; row <= 3; row++) {
+			t.getCell(row, 1).setNumberValue(row * 10);
+		}
+		Group group = sheet.addGroup("g@").addCell("t#R3C1");
+		Cell sum = sheet.addCell("sum").setFormula("SUM(g@)");
+		t.insertRow(1);
+		t.getCell(4, 1).setNumberValue(300);
+		assertEquals("300", sum.getValueString());
+		group.deleteCell("t#R3C1");
+		assertEquals("300", sum.getValueString());
+		group.addCell("t#R3C1");
+		assertEquals("320", sum.getValueString());
+		Cell deleted = t.getCell(4, 1);
+		t.deleteRow(4);
+		assertEquals("20", sum.getValueString());
+		try {
+			group.addCell(deleted);
+			fail();
+		} catch (IllegalArgumentException e) {
+			// OK
+		}
+		t.deleteRow(1, 2);
+		t.getCell(1, 1).setNumberValue(7);
+		assertEquals("7", sum.getValueString());
+		sheet.deleteTable("t#");
+		assertTrue(group.getCells().isEmpty());
+		assertEquals("0", sum.getValueString());
+	}
+
+	/**
+	 * エラーのセルが複数あるとき、いつも先に追加したセルのエラーが伝わること
+	 */
+	public void testFirstErrorIsStable() {
+		Group group = sheet.addGroup("g@");
+		for (int i = 0; i < 20; i++) {
+			group.addCell(sheet.addCell("e" + i).setFormula(i == 0 ? "1/0" : "nothing" + i));
+		}
+		assertEquals(ErrorKind.DIVIDE_BY_ZERO, sheet.addCell("sum").setFormula("SUM(g@)").getValue().asErrorKind());
+	}
 
 }

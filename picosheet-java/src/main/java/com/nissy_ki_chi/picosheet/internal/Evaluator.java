@@ -253,6 +253,8 @@ public final class Evaluator {
 			case Expr.TableReference table -> kind != ParameterKind.VALUE;
 			case Expr.GroupReference group -> kind.acceptsBag();
 			case Expr.Reference reference -> true;
+			// 削除されたセルへの参照(#REF!)。元は範囲だったかもしれないので、どの位置でも参照のエラーとして扱う
+			case Expr.Literal(Value.Error error, int position) -> true;
 			default -> kind.acceptsSingle();
 		};
 	}

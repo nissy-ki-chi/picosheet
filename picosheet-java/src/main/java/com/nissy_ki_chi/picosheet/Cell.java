@@ -553,6 +553,22 @@ public abstract class Cell implements Comparable<Cell> {
 		}
 
 		// 式の中に参照が含まれる場合、参照していることを登録する
+		registerReferences();
+
+		// セルの状態を「計算必要」とし、セルの計算を行う
+		this._status = CellStatus.REQUIRE_CALCULATION;
+		getCalculator().calc(this);
+		return this;
+	}
+
+	/**
+	 * このセルの式の中の参照を登録します。式がなければ何もしません。<br>
+	 * 参照しているテーブルのセルが増えたときは、もう一度呼ぶと、増えたセルへの参照も登録されます。
+	 */
+	void registerReferences() {
+		if (this._formula == null) {
+			return;
+		}
 		Resolver resolver = getSheet().getBook().getResolver();
 		for (Expr reference : this._formula.references()) {
 			switch (reference) {
@@ -562,11 +578,6 @@ public abstract class Cell implements Comparable<Cell> {
 			default -> throw new AssertionError("Not a reference: " + reference);
 			}
 		}
-
-		// セルの状態を「計算必要」とし、セルの計算を行う
-		this._status = CellStatus.REQUIRE_CALCULATION;
-		getCalculator().calc(this);
-		return this;
 	}
 
 	/**
@@ -608,18 +619,35 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
-	 * このセルにすでに式が格納されていて、その中に参照(グループ参照も含む)が含まれている場合はリゾルバからセル参照を削除します。<br>
+	 * このセルの式の中の参照(グループとテーブルの参照も含む)の登録を、すべて取り消します。<br>
 	 */
-	private void removeReferenceFromResolver() {
-		//
-		Resolver resolver = this.getSheet().getBook().getResolver();
-		if (this._formula != null) {
-			for (Expr reference : this._formula.references()) {
-				if (reference instanceof Expr.Reference cellReference) {
-					resolver.removeReferences(this, cellReference.reference());
-				}
-				// TODO:resolver.removeGroupReferences
-			}
+	void removeReferenceFromResolver() {
+		getSheet().getBook().getResolver().removeReferences(this);
+	}
+
+	/**
+	 * 参照先の名前やグループの中身が変わったときに、参照を登録し直します。
+	 */
+	void renewReferences() {
+		removeReferenceFromResolver();
+		registerReferences();
+	}
+
+	/**
+	 * 式の中の参照を書き換えます。参照の登録と再計算はしません(DESIGN.md 3.21)。
+	 * @param source 新しい式の文字列(先頭の = は含まない)
+	 */
+	void rewriteFormula(String source) {
+		this._formula = FormulaParser.makeFormula(source);
+	}
+
+	/**
+	 * 解析できない式のエラーが持つ元のセルの名前を、今の名前にします。<br>
+	 * 解析できない式は再計算されないので、セルの名前が変わったときに呼びます。
+	 */
+	void renewErrorOrigin() {
+		if (this._formula instanceof Formula.Invalid && this._value instanceof Value.Error error) {
+			this._value = new Value.Error(error.kind(), getFullyQualifiedName(), error.message(), error.position());
 		}
 	}
 

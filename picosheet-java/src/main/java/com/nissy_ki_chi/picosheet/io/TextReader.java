@@ -185,7 +185,8 @@ public class TextReader {
 		if (!(formula instanceof Formula.Parsed parsed)) {
 			return null;
 		}
-		if (parsed.expr() instanceof Expr.Literal literal && literal.position() == 0) {
+		// #REF! は値として入れられないので、式にする
+		if (parsed.expr() instanceof Expr.Literal literal && literal.position() == 0 && !(literal.value() instanceof Value.Error)) {
 			return literal.value();
 		}
 		if (parsed.expr() instanceof Expr.Unary unary && unary.operatorType() == Expr.Unary.UnaryOperatorType.NEGATE

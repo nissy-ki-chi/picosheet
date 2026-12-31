@@ -16,15 +16,15 @@
  */
 package com.nissy_ki_chi.picosheet;
 
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Iterator;
-import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import com.nissy_ki_chi.picosheet.Cell.CellStatus;
 import com.nissy_ki_chi.picosheet.internal.NamePatterns;
 
 
@@ -47,9 +47,11 @@ public class Group implements CellGroupReference {
 	private String _label = "";
 
 	/**
-	 * このグループに属するセル
+	 * このグループに含まれるセル。<br>
+	 * セルの名前は変わることがあるので、名前ではなくセルそのもので持つ。グループに順序の意味はないが、
+	 * 計算の結果(どのセルのエラーが伝わるか)や出力が実行のたびに変わらないように、追加した順を保つものにする
 	 */
-	private Map<String, Cell> _cells;
+	private final Set<Cell> _cells = new LinkedHashSet<Cell>();
 
 // Groups in Group はしばらく実装中止
 //	/**
@@ -88,7 +90,6 @@ public class Group implements CellGroupReference {
 
 		_name = groupName;
 		_sheet = sheet;
-		_cells = new HashMap<String, Cell>();
 // Groups in Group はしばらく実装中止
 //		_groups = new HashMap<STRING, Group>();
 	}
@@ -130,6 +131,8 @@ public class Group implements CellGroupReference {
 	/**
 	 * グループにセルを追加します。
 	 * @param cell 追加するセルオブジェクト
+	 * @return このグループ
+	 * @throws IllegalArgumentException 別のシートのセルや、シートから削除されたセルを指定した場合
 	 */
 	public Group addCell(Cell cell) {
 		// 追加しようとするセルを持つシートが、このグループを持つシートと同じでなければならない
@@ -138,16 +141,18 @@ public class Group implements CellGroupReference {
 			throw new IllegalArgumentException("グループ" + this.getName() + "に異なるシート" +
 					cell.getSheet() + "に属するセル" + cell.getName() + "を追加しようとしました");
 		}
-		// 同じ場合は追加する
-		_cells.put(cell.getName(), cell);
-		// このグループを参照しているセルがある場合、それらのセルが追加したセルを参照していることを登録する
-		Resolver resolver = _sheet.getBook().getResolver();
-		Collection<Cell> groupReferencesCells = resolver.getReferencingCells(this);
-		for (Cell referencesCell: groupReferencesCells) {
-			resolver.registGroupReferences(referencesCell, this.getName());
+		// 削除されたセルは追加できない
+		if (!_sheet.holds(cell)) {
+			throw new IllegalArgumentException("シートから削除されたセルは、グループ" + this.getName() + "に追加できません");
 		}
-		// このグループを参照しているセルを再計算
-		recalcReferencingCell(this);
+		_cells.add(cell);
+		// このグループを参照しているセルがある場合、それらのセルが追加したセルを参照していることを登録し、再計算する
+		Resolver resolver = _sheet.getBook().getResolver();
+		Set<Cell> referencingCells = resolver.getReferencingCells(this);
+		for (Cell referencingCell: referencingCells) {
+			resolver.registReferences(referencingCell, cell.getFullyQualifiedName());
+		}
+		_sheet.getBook().getCalculator().recalcReferencingCells(referencingCells);
 		return this;
 	}
 
@@ -192,52 +197,89 @@ public class Group implements CellGroupReference {
 
 
 	/**
-	 * グループからセルを削除します<br>
+	 * グループからセルを削除します。セルはシートに残ります。<br>
 	 * 指定したセルがグループに存在しない場合は何もしません
 	 * @param cell 削除するセル
 	 * @return このグループ
 	 */
-	public Group removeCell(Cell cell) {
-		_cells.remove(cell.getName());
-		// このグループを参照しているセルがある場合、それらのセルを再計算する
-		recalcReferencingCell(this);
+	public Group deleteCell(Cell cell) {
+		deleteCells(List.of(cell));
 		return this;
 	}
 
 	/**
-	 * グループからセルを削除します<br>
+	 * グループからセルを削除します。セルはシートに残ります。<br>
 	 * 指定したセルがグループに存在しない場合は何もしません
 	 * @param cellName 削除するセル名
 	 * @return このグループ
 	 */
-	public Group removeCell(String cellName) {
-		try {
-			Cell removeCell = _sheet.getCell(cellName);
-			removeCell(removeCell);
-		} catch (ReferenceNotFoundException e) {
-			// 指定したセル名がシートに存在しない場合、何もしない
-		}
-		return this;
+	public Group deleteCell(String cellName) {
+		return deleteCells(new String[] { cellName });
 	}
 
 	/**
-	 * グループからセルを削除します<br>
+	 * グループからセルを削除します。セルはシートに残ります。<br>
 	 * 指定したセルがグループに存在しない場合は何もしません
 	 * @param cellNames 削除するセル名の配列
 	 * @return このグループ
 	 */
-	public Group removeCells(String[] cellNames ) {
+	public Group deleteCells(String[] cellNames) {
+		List<Cell> cells = new ArrayList<Cell>();
 		for (String cellName: cellNames) {
-			removeCell(cellName);
+			try {
+				cells.add(_sheet.getCell(cellName));
+			} catch (ReferenceNotFoundException e) {
+				// 指定したセル名がシートに存在しない場合、何もしない
+			}
 		}
+		deleteCells(cells);
 		return this;
 	}
-	
+
+	/**
+	 * グループからセルを削除し、グループを参照しているセルを再計算します。
+	 */
+	void deleteCells(Collection<Cell> cells) {
+		if (removeMembers(cells)) {
+			membersChanged();
+		}
+	}
+
+	/**
+	 * グループからセルを取り除くだけで、参照の登録と再計算はしません。
+	 * @return 1つでも取り除いた場合true
+	 */
+	boolean removeMembers(Collection<Cell> cells) {
+		boolean removed = false;
+		for (Cell cell : cells) {
+			removed |= _cells.remove(cell);
+		}
+		return removed;
+	}
+
+	/**
+	 * グループの中のセルが減ったときや名前が変わったときに、グループを参照しているセルの参照を登録し直し、再計算します。
+	 */
+	void membersChanged() {
+		Set<Cell> referencingCells = _sheet.getBook().getResolver().getReferencingCells(this);
+		for (Cell cell : referencingCells) {
+			cell.renewReferences();
+		}
+		_sheet.getBook().getCalculator().recalcReferencingCells(referencingCells);
+	}
+
+	/**
+	 * 指定したセルがグループに含まれるかを返します。
+	 */
+	boolean contains(Cell cell) {
+		return _cells.contains(cell);
+	}
+
 	/* (非 Javadoc)
 	 * @see com.nissy_ki_chi.picosheet.CellGroupReference#getCells()
 	 */
 	public Collection<Cell> getCells(){
-		return _cells.values();
+		return _cells;
 		// Groups in Group はしばらく実装中止
 		//return getCellsImpl(new HashMap<STRING, Cell>(), new HashSet<STRING>());
 	}
@@ -278,21 +320,6 @@ public class Group implements CellGroupReference {
 
 		return _fullyQualifiedGroupNamePattern.matcher(fullyQualifiedGroupName).matches();
 
-	}
-
-	/**
-	 * 指定したグループを参照しているセルを再計算します
-	 * @param group チェックするグループ
-	 */
-	private void recalcReferencingCell(Group group) {
-		Resolver resolver = group._sheet.getBook().getResolver();
-		Calculator calcurator = group._sheet.getBook().getCalculator();
-
-		Set<Cell> referencingCells = resolver.getReferencingCells(group);
-		for (Cell cell: referencingCells) {
-			cell.setStatus(CellStatus.REQUIRE_CALCULATION);
-		}
-		calcurator.calc(referencingCells);
 	}
 
 }
