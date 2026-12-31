@@ -55,7 +55,7 @@ import com.nissy_ki_chi.picosheet.io.TextReadException.Problem;
  * <pre>
  * sheet main [precision = 10, rounding = HALF_UP]
  *
- * price = 1200                 [label = "単価"]
+ * price = 1,200                [label = "単価"]
  * qty   = 3
  * total = price * qty
  *       + shipping             # 行頭が演算子なので、前の行の続き
@@ -65,6 +65,7 @@ import com.nissy_ki_chi.picosheet.io.TextReadException.Problem;
  *   | 0.08 | "食品"   |
  *   | 0.10 | "その他" |
  * </pre>
+ * 値として書く数値には、見やすさのためのカンマを、数字の間のどこにでも入れられます。式の中では使えません。<br>
  * 読み込み済みのブックに、同じ書き方で入力値だけを入れることもできます({@link #readValues(Book, String)})。<br>
  * 誤りは、行と桁を付けてまとめて {@link TextReadException} で知らせます。
  */
@@ -197,6 +198,34 @@ public class TextReader {
 			return new Value.Numeric(numeric.value().negate());
 		}
 		return null;
+	}
+
+	/**
+	 * 数字と小数点とカンマだけでできた文字列。負の数の - は付いてもよい
+	 */
+	private static final Pattern NUMBER_CHARACTERS = Pattern.compile("-?\\s*[0-9.,]+");
+
+	/**
+	 * カンマのない数値。負の数の - は付いてもよい
+	 */
+	private static final Pattern NUMBER = Pattern.compile("-?\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)");
+
+	/**
+	 * 数字と数字の間にないカンマ
+	 */
+	private static final Pattern MISPLACED_COMMA = Pattern.compile("(?<![0-9]),|,(?![0-9])");
+
+	/**
+	 * 数値1つだけの文字列から、見やすさのためのカンマを除きます(DESIGN.md 5.5)。<br>
+	 * 数値でないものと、カンマの位置に誤りがあるものは、渡されたまま返します。
+	 * @param source 前後の空白を除いた、値か式の文字列
+	 */
+	private static String removeCommas(String source) {
+		if (source.indexOf(',') < 0 || !NUMBER_CHARACTERS.matcher(source).matches() || MISPLACED_COMMA.matcher(source).find()) {
+			return source;
+		}
+		String number = source.replace(",", "");
+		return NUMBER.matcher(number).matches() ? number : source;
 	}
 
 	/**
@@ -492,14 +521,19 @@ public class TextReader {
 			start = Math.min(TextStatement.skipSpaces(text, start), end);
 			end = trimEnd(text, start, end);
 			Place place = new Place(statement, start);
-			String source = text.substring(start, end);
+			String source = removeCommas(text.substring(start, end));
 			if (source.isEmpty()) {
 				return new Content(source, null, place);
 			}
 			Formula formula = FormulaParser.makeFormula(source);
 			if (formula instanceof Formula.Invalid invalid && !_errorsKept) {
-				// 行と桁を付けて知らせるので、説明の中の式の位置は除く
-				addProblem(place.plus(invalid.position()), invalid.message().replace(" at position " + invalid.position(), ""));
+				Matcher comma = MISPLACED_COMMA.matcher(source);
+				if (NUMBER_CHARACTERS.matcher(source).matches() && comma.find()) {
+					addProblem(place.plus(comma.start()), "A comma in a number must be between two digits");
+				} else {
+					// 行と桁を付けて知らせるので、説明の中の式の位置は除く
+					addProblem(place.plus(invalid.position()), invalid.message().replace(" at position " + invalid.position(), ""));
+				}
 			}
 			if (literalOf(source, formula) instanceof Value.Numeric(BigDecimal number) && !Limits.isAllowed(number)) {
 				addProblem(place, "A number can have at most " + Limits.MAX_DIGITS + " digits on each side of the decimal point");

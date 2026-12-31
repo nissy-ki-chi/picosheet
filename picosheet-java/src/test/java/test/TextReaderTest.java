@@ -118,6 +118,89 @@ public class TextReaderTest extends TestCase {
 	}
 
 	/**
+	 * 値として書く数値には、数字の間のどこにでもカンマを入れられること(#51)
+	 */
+	public void testCommasInNumbers() throws TextReadException {
+		Book book = read("""
+				western  = 38,000,000        [label = "3桁"]
+				indian   = 3,80,00,000       # インド式
+				japanese = 3800,0000
+				negative = -1,200
+				decimal  = 1,234.5
+				fraction = 0.123,456
+				european = 1,5
+				t# =
+				  | 1,950,000 | 0.10 | -97,500 |
+				t#R1C2 = 1,2,3
+				sum = SUM(t#)
+				""");
+		assertEquals(new BigDecimal("38000000"), book.getCell("Sheet1!western").getValue().asNumber());
+		assertEquals(new BigDecimal("38000000"), book.getCell("Sheet1!indian").getValue().asNumber());
+		assertEquals(new BigDecimal("38000000"), book.getCell("Sheet1!japanese").getValue().asNumber());
+		assertEquals(new BigDecimal("-1200"), book.getCell("Sheet1!negative").getValue().asNumber());
+		assertEquals(new BigDecimal("1234.5"), book.getCell("Sheet1!decimal").getValue().asNumber());
+		assertEquals(new BigDecimal("0.123456"), book.getCell("Sheet1!fraction").getValue().asNumber());
+		assertEquals("15", value(book, "Sheet1!european"));
+		assertEquals(CellType.NUMBER, book.getCell("Sheet1!western").getCellType());
+		assertEquals("3桁", book.getCell("Sheet1!western").getLabel());
+		assertEquals("1852623", value(book, "Sheet1!sum"));
+	}
+
+	/**
+	 * 数字の間にないカンマは誤りにし、その位置を知らせること(#51)
+	 */
+	public void testMisplacedCommas() {
+		String message = "A comma in a number must be between two digits";
+		assertProblems("""
+				a = 1,000,,000
+				b = ,100
+				c = 100,
+				d = 1,.5
+				e = 1.,5
+				t# =
+				  | 1 | -2,,000 |
+				""", "1:10 " + message, "2:5 " + message, "3:8 " + message, "4:6 " + message, "5:7 " + message,
+				"7:11 " + message);
+		assertProblems("a = 1.5,2.5\n", "1:8 Unexpected ','");
+	}
+
+	/**
+	 * 式の中のカンマは引数の区切りのままで、文字列の中のカンマは残ること(#51)
+	 */
+	public void testCommasOutsidePlainNumbers() throws TextReadException {
+		Book book = read("""
+				max  = MAX(1,200)
+				list = SUM(1,2,3)
+				text = "1,000"
+				""");
+		assertEquals("200", value(book, "Sheet1!max"));
+		assertEquals("6", value(book, "Sheet1!list"));
+		assertEquals(new Value.Text("1,000"), book.getCell("Sheet1!text").getValue());
+		assertProblems("a = 1,200 * 2\nb = (1,200)\nc = 1, 200\n",
+				"1:6 Unexpected ','", "2:7 Unexpected ','", "3:6 Unexpected ','");
+	}
+
+	/**
+	 * 入力値だけのテキストでもカンマを使え、書き出すとカンマは付かないこと(#51)
+	 */
+	public void testCommasInInputValues() throws Exception {
+		Book book = read("a = 0\nt# =\n | 0 | a * 2 |\n");
+		new TextReader().readValues(book, "a = 48,75,000.00\nt#R1C1 = 2,50,000\n");
+		assertEquals(new BigDecimal("4875000.00"), book.getCell("Sheet1!a").getValue().asNumber());
+		assertEquals("250000", value(book, "Sheet1!t#R1C1"));
+		assertFalse(new TextWriter().write(book).contains(","));
+	}
+
+	/**
+	 * 式の誤りをエラー値として残す設定では、カンマの誤りもエラー値になること(#51)
+	 */
+	public void testMisplacedCommasKeptAsErrors() throws TextReadException {
+		Book book = new TextReader().keepFormulaErrors(true).read("a = 1,,000\nb = 1,000\n");
+		assertEquals(ErrorKind.INVALID_FORMULA, ((Value.Error) book.getCell("Sheet1!a").getValue()).kind());
+		assertEquals("1000", value(book, "Sheet1!b"));
+	}
+
+	/**
 	 * 設計メモの例(DESIGN.md 5.2)を読めること
 	 */
 	public void testDesignExample() throws TextReadException {
