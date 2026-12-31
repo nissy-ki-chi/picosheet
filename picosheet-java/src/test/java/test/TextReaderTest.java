@@ -622,7 +622,7 @@ public class TextReaderTest extends TestCase {
 				memo = "x" [label = "メモ"]
 				items@ = price
 				rates# =
-				  | 1 | 2 |
+				  | 1 | 2 + 3 |
 				rates#R01C1 = 1
 				total = 1 2
 				sub!x = 1
@@ -637,7 +637,7 @@ public class TextReaderTest extends TestCase {
 				"6:7 Expected a value but found a formula",
 				"7:12 Attributes cannot be written in input values",
 				"8:1 A group cannot be written in input values",
-				"9:1 A table cannot be written in input values",
+				"10:9 Expected a value but found a formula",
 				"11:1 Row and column numbers start at 1, without leading zeros",
 				"12:11 Unexpected '2'",
 				"13:1 Cannot define a cell of another sheet here; write it under 'sheet sub'",

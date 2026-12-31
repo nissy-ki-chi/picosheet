@@ -19,6 +19,7 @@
  */
 package com.nissy_ki_chi.picosheet.internal;
 
+import java.util.List;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -110,6 +111,18 @@ public final class RelativeAddress {
 			long newOffset = target - newRow;
 			return Matcher.quoteReplacement(newOffset == offset ? written.group() : newOffset == 0 ? "R" : "R[" + newOffset + "]");
 		});
+	}
+
+	/**
+	 * 番号だけで書かれていて、最後の行が指定した行かを返します。<br>
+	 * その行の式にあれば、RC3 と書くところを R1C3 と書いた誤りとみなせます(DESIGN.md 5.14)。
+	 * @param address 位置か範囲。テーブルの名前は含まない
+	 */
+	public static boolean isFixedAt(String address, int row) {
+		List<String> rows = ROW.matcher(address).results().map(result -> result.group(1)).toList();
+		// 桁の多すぎる番号と x は、テーブルの中の決まった行ではない
+		return !rows.isEmpty() && rows.stream().allMatch(text -> text != null && text.matches("[0-9]{1," + MAX_DIGITS + "}"))
+				&& rows.stream().mapToInt(Integer::parseInt).max().getAsInt() == row;
 	}
 
 	private static String absoluteAddress(String address, int row) {

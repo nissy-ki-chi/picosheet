@@ -48,6 +48,11 @@ final class TextStatement {
 	}
 
 	private final StringBuilder _text = new StringBuilder();
+
+	/**
+	 * _text の文字列。長いテーブルではセルごとに使うので、1回だけ作る。まだ作っていなければ null
+	 */
+	private String _string = null;
 	private final List<Segment> _segments = new ArrayList<>();
 
 	/**
@@ -110,6 +115,7 @@ final class TextStatement {
 		if (_text.length() > 0) {
 			_text.append('\n');
 		}
+		_string = null;
 		int offset = _text.length();
 		_segments.add(new Segment(offset, lineNumber, start + 1));
 
@@ -147,7 +153,10 @@ final class TextStatement {
 	 * 文の文字列を返します。続きの行は、改行でつながっています。
 	 */
 	String text() {
-		return _text.toString();
+		if (_string == null) {
+			_string = _text.toString();
+		}
+		return _string;
 	}
 
 	/**

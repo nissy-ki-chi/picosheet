@@ -24,6 +24,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import com.nissy_ki_chi.picosheet.internal.InputAccess;
+
 
 /**
  * 複数のシートを持つことのできる"ブック"です。<br>
@@ -69,6 +71,11 @@ public class Book {
 	 */
 	private static Pattern _bookNamePattern = Pattern.compile(BOOK_NAME_PATTERN);
 
+
+	static {
+		// TextReader が、公開していない処理を呼べるようにする
+		InputAccess.register(ValueSetter::setInput);
+	}
 
 	@SuppressWarnings("unused")
 	private Book() {

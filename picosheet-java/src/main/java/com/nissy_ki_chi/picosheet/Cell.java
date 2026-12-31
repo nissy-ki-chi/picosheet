@@ -533,35 +533,39 @@ public abstract class Cell implements Comparable<Cell> {
 	 * @return このセルオブジェクトへの参照
 	 */
 	public Cell setFormula(String formula) {
-		// セルのタイプを式にセット
-		this._cellType = CellType.FORMULA;
-
-		// このセルが行っていたセル参照をすべて削除
-		removeReferenceFromResolver();
-
 		// 式の先頭に"="が付いている場合、これを取り除く
 		if (formula != null && formula.length() > 0 && formula.substring(0, 1).equals("=")) {
 			formula = formula.substring(1);
 		}
 
 		// 式を解析して格納する
-		this._formula = FormulaParser.makeFormula(formula, this instanceof TableCell);
+		putFormula(FormulaParser.makeFormula(formula, this instanceof TableCell));
+		getCalculator().calc(this);
+		return this;
+	}
+
+	/**
+	 * 解析した式を入れ、式の中の参照を登録します。再計算はしません。
+	 * @param formula 解析した式
+	 */
+	void putFormula(Formula formula) {
+		// セルのタイプを式にセット
+		this._cellType = CellType.FORMULA;
+		// このセルが行っていたセル参照をすべて削除
+		removeReferenceFromResolver();
+		this._formula = formula;
 		if (this._formula instanceof Formula.Invalid invalid) {
 			// 解析できなかった場合、解析で分かった位置と理由を持つエラーにする(DESIGN.md 3.14)
 			this._status = CellStatus.CALCULATED;
 			this._value = new Value.Error(Value.ErrorKind.INVALID_FORMULA, getFullyQualifiedName(), invalid.message(),
 					invalid.position());
-			getCalculator().recalcReferencingCells(this);
-			return this;
+			return;
 		}
 
 		// 式の中に参照が含まれる場合、参照していることを登録する
 		registerReferences();
 
-		// セルの状態を「計算必要」とし、セルの計算を行う
 		this._status = CellStatus.REQUIRE_CALCULATION;
-		getCalculator().calc(this);
-		return this;
 	}
 
 	/**

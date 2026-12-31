@@ -23,14 +23,24 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.nissy_ki_chi.picosheet.Cell.CellType;
 import com.nissy_ki_chi.picosheet.InvalidValuesException.Problem;
 
+import com.nissy_ki_chi.picosheet.internal.Expr;
+import com.nissy_ki_chi.picosheet.internal.Formula;
 import com.nissy_ki_chi.picosheet.internal.Limits;
+import com.nissy_ki_chi.picosheet.internal.RelativeAddress;
+import com.nissy_ki_chi.picosheet.internal.TableInput;
 
 /**
  * 値をまとめて入れてから、1回だけ再計算します(DESIGN.md 3.19)。<br>
@@ -60,23 +70,35 @@ final class ValueSetter {
 	 * 完全な名前(シート名!セル名)で指定したセルに、値を入れます。
 	 */
 	static void setValues(Book book, Map<String, ?> values) {
-		setValues(book, values, name -> findCell(book, name));
+		setInput(book, values, List.of());
 	}
 
 	/**
 	 * シート名を付けない名前で指定した、シートの中のセルに、値を入れます。
 	 */
 	static void setValues(Sheet sheet, Map<String, ?> values) {
-		setValues(sheet.getBook(), values, name -> findCell(sheet, name));
+		setValues(sheet.getBook(), values, List.of(), name -> findCell(sheet, name));
 	}
 
-	private static void setValues(Book book, Map<String, ?> values, CellFinder finder) {
+	/**
+	 * 完全な名前で指定したセルと、丸ごと書いたテーブルに、値を入れます。行が足りなければ、式を写しながら足します(DESIGN.md 5.14)。
+	 * @param tables 丸ごと書いたテーブル。同じテーブルの列が重ならないこと
+	 */
+	static void setInput(Book book, Map<String, ?> values, List<TableInput> tables) {
+		setValues(book, values, tables, name -> findCell(book, name));
+	}
+
+	private static void setValues(Book book, Map<String, ?> values, List<TableInput> tables, CellFinder finder) {
 		// 1. すべての名前と値を確かめる。ここではセルを変えない
 		List<Problem> problems = new ArrayList<>();
 		Map<Cell, Value> newValues = new LinkedHashMap<>();
 		Map<Cell, String> names = new LinkedHashMap<>();
+		Map<Table, TablePlan> plans = planTables(book, tables, newValues, problems);
 		values.forEach((name, value) -> {
 			try {
+				if (putInNewRow(plans.values(), name, value)) {
+					return;
+				}
 				Cell cell = finder.find(name);
 				// t#R1C1 と t#R01C1 のように、名前が違っても同じセルのことがある
 				String sameCell = names.putIfAbsent(cell, name);
@@ -95,11 +117,193 @@ final class ValueSetter {
 			throw new InvalidValuesException(problems);
 		}
 
-		// 2. すべて入れる
+		// 2. すべて入れる。写す式が新しい行も参照できるように、先にすべてのテーブルの行を足す
+		Set<Cell> changed = new LinkedHashSet<>();
+		for (TablePlan plan : plans.values()) {
+			if (plan._rowSize > plan._oldRowSize) {
+				changed.addAll(plan._table.appendRowsWithoutRecalc(plan._rowSize - plan._oldRowSize));
+			}
+		}
+		for (TablePlan plan : plans.values()) {
+			plan.fillNewRows();
+		}
 		newValues.forEach(Cell::putValue);
+		changed.addAll(newValues.keySet());
 
 		// 3. 入れたセルを参照しているセルを、1回だけ計算する(再計算を止めている間は何もしない)
-		book.getCalculator().calc(newValues.keySet());
+		book.getCalculator().recalcReferencingCells(changed);
+	}
+
+	/**
+	 * 1つのテーブルに入れるものと、足す行です。
+	 */
+	private static final class TablePlan {
+		final Table _table;
+		final int _oldRowSize;
+		/**
+		 * 行を足したあとの行数
+		 */
+		int _rowSize;
+		/**
+		 * 値を書いた列(1から)
+		 */
+		final Set<Integer> _inputColumns = new HashSet<>();
+		/**
+		 * 新しい行に写す式。列(1から)ごと
+		 */
+		final Map<Integer, Formula> _formulas = new LinkedHashMap<>();
+		/**
+		 * 新しい行に入れる値
+		 */
+		final List<NewValue> _newValues = new ArrayList<>();
+
+		TablePlan(Table table) {
+			this._table = table;
+			this._oldRowSize = table.getRowSize();
+			this._rowSize = _oldRowSize;
+		}
+
+		void fillNewRows() {
+			for (int row = _oldRowSize + 1; row <= _rowSize; row++) {
+				for (Map.Entry<Integer, Formula> formula : _formulas.entrySet()) {
+					_table.getCell(row, formula.getKey()).putFormula(formula.getValue());
+				}
+			}
+			for (NewValue value : _newValues) {
+				_table.getCell(value.row(), value.column()).putValue(value.value());
+			}
+		}
+	}
+
+	private record NewValue(int row, int column, Value value) {
+	}
+
+	/**
+	 * 丸ごと書いたテーブルを確かめ、足す行と写す式を決めます。すでにある行の値は newValues に入れます。
+	 */
+	private static Map<Table, TablePlan> planTables(Book book, List<TableInput> inputs, Map<Cell, Value> newValues,
+			List<Problem> problems) {
+		Map<Table, TablePlan> plans = new LinkedHashMap<>();
+		Map<Table, TableInput> longest = new LinkedHashMap<>();
+		for (TableInput input : inputs) {
+			try {
+				Table table = findTable(book, input);
+				TablePlan plan = plans.computeIfAbsent(table, TablePlan::new);
+				longest.merge(table, input, (a, b) -> a.rows().size() >= b.rows().size() ? a : b);
+				plan._rowSize = Math.max(plan._rowSize, input.rows().size());
+				planInput(plan, input, newValues, problems);
+			} catch (ProblemFound e) {
+				problems.add(new Problem(input.name(), e.getMessage()));
+			}
+		}
+		for (TablePlan plan : plans.values()) {
+			if (plan._rowSize > plan._oldRowSize) {
+				planFormulas(plan, longest.get(plan._table).name(), problems);
+			}
+		}
+		return plans;
+	}
+
+	private static Table findTable(Book book, TableInput input) throws ProblemFound {
+		if (!book.sheetExists(input.sheetName()) || !book.getSheet(input.sheetName()).tableExists(input.tableName())) {
+			throw new ProblemFound("No such table");
+		}
+		Table table = book.getSheet(input.sheetName()).getTable(input.tableName());
+		int size = table.getColSize();
+		if (input.firstColumn() > size || (!input.toLastColumn() && input.lastColumn() > size)) {
+			throw new ProblemFound("The table has only " + size + " columns");
+		}
+		if (input.toLastColumn() && input.lastColumn() != size) {
+			throw new ProblemFound("Expected " + (size - input.firstColumn() + 1) + " columns but found " + input.rows().get(0).size());
+		}
+		return table;
+	}
+
+	private static void planInput(TablePlan plan, TableInput input, Map<Cell, Value> newValues, List<Problem> problems) {
+		MathContext mathContext = plan._table.getSheet().getMathContext();
+		for (int column = input.firstColumn(); column <= input.lastColumn(); column++) {
+			plan._inputColumns.add(column);
+			boolean formulaFound = false;
+			for (int row = 1; row <= Math.max(plan._oldRowSize, input.rows().size()); row++) {
+				boolean written = row <= input.rows().size();
+				Cell cell = row <= plan._oldRowSize ? plan._table.getCell(row, column) : null;
+				if (cell != null && cell.getCellType() == CellType.FORMULA) {
+					// 列の全体が式のことが多いので、列ごとに1回だけ知らせる
+					if (!formulaFound) {
+						problems.add(written ? new Problem(input.cellName(row, column), "Cell has a formula")
+								: new Problem(input.name(), "Cannot clear " + cell.getName() + ": it has a formula"));
+					}
+					formulaFound = true;
+					continue;
+				}
+				try {
+					// 書かれていない残りの行は、空にする
+					Value value = written ? toValue(input.rows().get(row - 1).get(column - input.firstColumn()), mathContext)
+							: Cell.EMPTY_VALUE;
+					if (cell != null) {
+						newValues.put(cell, value);
+					} else {
+						plan._newValues.add(new NewValue(row, column, value));
+					}
+				} catch (ProblemFound e) {
+					problems.add(new Problem(input.cellName(row, column), e.getMessage()));
+				}
+			}
+		}
+	}
+
+	/**
+	 * 新しい行に写す式を決めます。値を書いた列のほかは、最後の行の式を写します。値は写しません。
+	 */
+	private static void planFormulas(TablePlan plan, String inputName, List<Problem> problems) {
+		for (int column = 1; column <= plan._table.getColSize(); column++) {
+			Cell cell = plan._table.getCell(plan._oldRowSize, column);
+			if (plan._inputColumns.contains(column) || cell.getCellType() != CellType.FORMULA) {
+				continue;
+			}
+			for (Expr reference : cell.formula().references()) {
+				String name = Formula.nameOf(reference);
+				int start = plan._table.addressStart(cell, name);
+				// RC3 の書き間違いとみなせる。そのまま写すと、どの行も同じ行を計算する
+				if (start >= 0 && RelativeAddress.isFixedAt(name.substring(start), plan._oldRowSize)) {
+					problems.add(new Problem(inputName, "Cannot copy the formula of " + cell.getName() + " to new rows: '" + name
+							+ "' always means row " + plan._oldRowSize + "; write 'RC' for the same row"));
+					break;
+				}
+			}
+			plan._formulas.put(column, cell.formula());
+		}
+	}
+
+	private static final Pattern TABLE_CELL = Pattern.compile("([^!]+)!([^!#]+#)R([0-9]{1,9})C([0-9]{1,9})");
+
+	/**
+	 * 名前が、これから足す行のセルを指すなら、入れる値に加えます。
+	 * @return これから足す行のセルなら true
+	 */
+	private static boolean putInNewRow(Collection<TablePlan> plans, String name, Object value) throws ProblemFound {
+		if (plans.isEmpty()) {
+			return false;
+		}
+		Matcher matcher = TABLE_CELL.matcher(name);
+		if (!matcher.matches()) {
+			return false;
+		}
+		int row = Integer.parseInt(matcher.group(3));
+		int column = Integer.parseInt(matcher.group(4));
+		for (TablePlan plan : plans) {
+			Table table = plan._table;
+			if (!table.getFullyQualifiedName().equals(matcher.group(1) + "!" + matcher.group(2))
+					|| row <= plan._oldRowSize || row > plan._rowSize || column < 1 || column > table.getColSize()) {
+				continue;
+			}
+			if (plan._formulas.containsKey(column)) {
+				throw new ProblemFound("Cell has a formula");
+			}
+			plan._newValues.add(new NewValue(row, column, toValue(value, table.getSheet().getMathContext())));
+			return true;
+		}
+		return false;
 	}
 
 	private static Cell findCell(Book book, String name) throws ProblemFound {

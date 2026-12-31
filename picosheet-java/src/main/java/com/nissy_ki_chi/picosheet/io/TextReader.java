@@ -39,7 +39,6 @@ import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.FunctionRegistry;
 import com.nissy_ki_chi.picosheet.Group;
-import com.nissy_ki_chi.picosheet.internal.RelativeAddress;
 import com.nissy_ki_chi.picosheet.InvalidValuesException;
 import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.Sheet;
@@ -49,7 +48,10 @@ import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.internal.Expr;
 import com.nissy_ki_chi.picosheet.internal.Formula;
 import com.nissy_ki_chi.picosheet.internal.FormulaParser;
+import com.nissy_ki_chi.picosheet.internal.InputAccess;
 import com.nissy_ki_chi.picosheet.internal.Limits;
+import com.nissy_ki_chi.picosheet.internal.RelativeAddress;
+import com.nissy_ki_chi.picosheet.internal.TableInput;
 import com.nissy_ki_chi.picosheet.io.TextReadException.Problem;
 
 /**
@@ -147,6 +149,8 @@ public class TextReader {
 	 * discount =                   # 空にする
 	 * rates#R2C1 = 0.12
 	 * </pre>
+	 * テーブルの値は、<code>items# =</code> か <code>items#R1C1:RxC7 =</code> の後に、定義と同じ形の行で丸ごと書けます。
+	 * 行が足りなければ、最後の行の式を写しながら末尾に足します。書いた行のほうが少なければ、残りの行の値を空にします。<br>
 	 * 書けるのは、値と <code>sheet</code> の見出しだけです。見出しより前に書いた値は <code>Sheet1</code> のセルに入れます。
 	 * 書かなかったセルは、前の値のままです。<br>
 	 * 値を入れる決まりは {@link Book#setValues(java.util.Map)} と同じです。式の入ったセルには入れられません。<br>
@@ -231,9 +235,15 @@ public class TextReader {
 	}
 
 	/**
-	 * 文の始まりの名前。@ か # か #R1C1 が付くこともある
+	 * 文の始まりの名前。@ か # か #R1C1 か #R1C1:RxC2 が付くこともある
 	 */
-	private static final Pattern NAME = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)(@|#(?:R[0-9]+C[0-9]+)?)?");
+	private static final Pattern NAME = Pattern.compile(
+			"([a-zA-Z_][a-zA-Z0-9_]*)(@|#(?:R[0-9]+C[0-9]+(?::R(?:[0-9]+|x)C(?:[0-9]+|x))?)?)?");
+
+	/**
+	 * 入力ファイルで、テーブルを丸ごと書くときの範囲
+	 */
+	private static final Pattern INPUT_RANGE = Pattern.compile("#(?:R1C([0-9]{1,9}):RxC([0-9]{1,9}|x))?");
 
 	/**
 	 * 相対参照の、行の差の部分
@@ -494,6 +504,9 @@ public class TextReader {
 				throw new StatementException(start, "'" + name + "' cannot be used as a cell name");
 			}
 			checkTableAddress(suffix, start);
+			if (suffix != null && suffix.indexOf(':') >= 0) {
+				throw new StatementException(start, "A table range can only be written in input values");
+			}
 			if (!_currentSheet._names.add(name)) {
 				throw new StatementException(start, "'" + name + "' is already defined");
 			}
@@ -507,7 +520,7 @@ public class TextReader {
 				case "cell" -> _currentSheet._cells.add(new CellDefinition(name, readContent(statement, offset, bodyEnd), label, start));
 				case "table cell" -> _currentSheet._tableCells.add(new CellDefinition(name, readContent(statement, offset, bodyEnd), label, start));
 				case "group" -> _currentSheet._groups.add(new GroupDefinition(name, readMembers(statement, offset, bodyEnd), label));
-				default -> _currentSheet._tables.add(new TableDefinition(name, readRows(statement, offset, bodyEnd), label));
+				default -> _currentSheet._tables.add(new TableDefinition(name, readRows(statement, offset, bodyEnd, 0), label));
 			}
 		}
 
@@ -580,8 +593,9 @@ public class TextReader {
 
 		/**
 		 * テーブルの行を読みます。1行は | で始まり | で終わります。
+		 * @param columns 列の数。0なら、1行目に合わせる
 		 */
-		private List<List<Content>> readRows(TextStatement statement, int start, int end) throws StatementException {
+		final List<List<Content>> readRows(TextStatement statement, int start, int end, int columns) throws StatementException {
 			String text = statement.text();
 			List<List<Content>> rows = new ArrayList<>();
 			int index = start;
@@ -604,9 +618,11 @@ public class TextReader {
 					row.add(readContent(statement, cellStart, separator));
 					cellStart = separator + 1;
 				}
-				if (!rows.isEmpty() && rows.get(0).size() != row.size()) {
+				if (columns == 0) {
+					columns = row.size();
+				} else if (columns != row.size()) {
 					throw new StatementException(new Place(statement, index),
-							"Expected " + rows.get(0).size() + " columns but found " + row.size());
+							"Expected " + columns + " columns but found " + row.size());
 				}
 				rows.add(row);
 				index = lineEnd;
@@ -941,6 +957,14 @@ public class TextReader {
 		 */
 		private final Map<String, Value> _values = new LinkedHashMap<>();
 		private final Map<String, Place> _places = new HashMap<>();
+		/**
+		 * 丸ごと書いたテーブル
+		 */
+		private final List<TableInput> _tables = new ArrayList<>();
+		/**
+		 * 1セルずつ書いた、テーブルの中のセルの名前。「シート名!テーブル名#C列」ごと
+		 */
+		private final Map<String, String> _cellsInColumn = new HashMap<>();
 
 		ValuesLoader(Book book) {
 			super(false);
@@ -953,7 +977,7 @@ public class TextReader {
 
 			// 2. まとめて入れる。ないセルなどの誤りは、書いた位置に直す
 			try {
-				_book.setValues(_values);
+				InputAccess.setter().set(_book, _values, _tables);
 			} catch (InvalidValuesException e) {
 				for (InvalidValuesException.Problem problem : e.getProblems()) {
 					addProblem(_places.get(problem.name()), problem.toString());
@@ -995,32 +1019,106 @@ public class TextReader {
 			if (_sheetName == null) {
 				selectSheet(DEFAULT_SHEET_NAME, start);
 			}
-			if (suffix != null && suffix.length() == 1) {
-				throw new StatementException(start,
-						"A " + (suffix.equals("@") ? "group" : "table") + " cannot be written in input values");
+			if (suffix != null && suffix.equals("@")) {
+				throw new StatementException(start, "A group cannot be written in input values");
 			}
 			checkTableAddress(suffix, start);
+			if (suffix != null && (suffix.length() == 1 || suffix.indexOf(':') >= 0)) {
+				readTable(statement, baseName + "#", suffix, offset);
+				return;
+			}
 			String name = suffix == null ? baseName : baseName + suffix;
 			String fullName = _sheetName + "!" + name;
 			if (_places.putIfAbsent(fullName, start) != null) {
 				throw new StatementException(start, "'" + name + "' is already specified");
 			}
+			if (suffix != null) {
+				String table = _sheetName + "!" + baseName + "#";
+				int column = columnNumber(suffix.substring(suffix.indexOf('C') + 1), start);
+				if (_tables.stream().anyMatch(input -> table.equals(input.sheetName() + "!" + input.tableName())
+						&& input.firstColumn() <= column && column <= input.lastColumn())) {
+					throw new StatementException(start, "'" + name + "' is already specified");
+				}
+				_cellsInColumn.putIfAbsent(table + "C" + column, name);
+			}
+			int bodyEnd = findBodyEnd(statement, offset);
+			_values.put(fullName, readValue(readContent(statement, offset, bodyEnd)));
+		}
+
+		/**
+		 * テーブルを丸ごと書いた文を読みます(DESIGN.md 5.14)。
+		 * @param suffix 名前に付いた # か #R1C1:RxC7
+		 */
+		private void readTable(TextStatement statement, String tableName, String suffix, int offset) throws StatementException {
+			Place start = new Place(statement, 0);
+			Matcher range = INPUT_RANGE.matcher(suffix);
+			if (!range.matches()) {
+				throw new StatementException(start, "A table range in input values must be 'R1C1:RxCn': from row 1 to row x");
+			}
+			int firstColumn = range.group(1) == null ? 1 : Integer.parseInt(range.group(1));
+			boolean toLastColumn = range.group(2) == null || range.group(2).equals("x");
+			int columns = toLastColumn ? 0 : Integer.parseInt(range.group(2)) - firstColumn + 1;
+			if (!toLastColumn && columns < 1) {
+				throw new StatementException(start, "The last column must not be before the first column");
+			}
+			int bodyEnd = findBodyEnd(statement, offset);
+			List<List<Value>> rows = new ArrayList<>();
+			List<List<Content>> contents = readRows(statement, offset, bodyEnd, columns);
+			for (List<Content> row : contents) {
+				List<Value> values = new ArrayList<>();
+				for (Content content : row) {
+					values.add(readValue(content));
+				}
+				rows.add(values);
+			}
+			TableInput input = new TableInput(_sheetName, tableName, suffix.substring(1), firstColumn, toLastColumn, rows);
+			// 残りの行も空にするので、列が重なれば、行に関係なく二重の指定になる
+			for (int column = firstColumn; column <= input.lastColumn(); column++) {
+				int current = column;
+				String cell = _cellsInColumn.get(_sheetName + "!" + tableName + "C" + column);
+				if (cell != null) {
+					throw new StatementException(start, "'" + cell + "' is already specified");
+				}
+				if (_tables.stream().anyMatch(other -> other.sheetName().equals(_sheetName) && other.tableName().equals(tableName)
+						&& other.firstColumn() <= current && current <= other.lastColumn())) {
+					throw new StatementException(start, "Column " + column + " of '" + tableName + "' is already specified");
+				}
+			}
+			_tables.add(input);
+			_places.put(input.name(), start);
+			for (int row = 0; row < contents.size(); row++) {
+				for (int column = 0; column < contents.get(row).size(); column++) {
+					_places.put(input.cellName(row + 1, firstColumn + column), contents.get(row).get(column).place());
+				}
+			}
+		}
+
+		private int findBodyEnd(TextStatement statement, int offset) {
 			int bodyEnd = findAttributes(statement.text(), offset);
 			if (bodyEnd < statement.text().length()) {
 				addProblem(new Place(statement, bodyEnd), "Attributes cannot be written in input values");
 			}
+			return bodyEnd;
+		}
 
-			Content content = readContent(statement, offset, bodyEnd);
-			if (content.formula() == null) {
-				_values.put(fullName, new Value.Empty());
-			} else if (content.formula() instanceof Formula.Parsed) {
-				Value value = literalOf(content.source(), content.formula());
-				if (value == null) {
-					throw new StatementException(content.place(), "Expected a value but found a formula");
-				}
-				_values.put(fullName, value);
+		private int columnNumber(String text, Place place) throws StatementException {
+			try {
+				return Integer.parseInt(text);
+			} catch (NumberFormatException e) {
+				throw new StatementException(place, "Column number is too large");
+			}
+		}
+
+		/**
+		 * 値を1つ返します。式は誤りとして記録し、空の値を返します(誤りがあれば、値は使わない)。
+		 */
+		private Value readValue(Content content) {
+			Value value = content.formula() == null ? null : literalOf(content.source(), content.formula());
+			if (value == null && content.formula() instanceof Formula.Parsed) {
+				addProblem(content.place(), "Expected a value but found a formula");
 			}
 			// 読めない式は、readContent が誤りにしている
+			return value == null ? new Value.Empty() : value;
 		}
 
 	}

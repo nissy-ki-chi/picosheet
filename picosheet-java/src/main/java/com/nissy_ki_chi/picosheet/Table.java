@@ -414,14 +414,34 @@ public class Table implements CellGroupReference {
 	 * @param newCells 新しくできたセル
 	 */
 	void cellsAdded(Collection<Cell> newCells) {
-		Book book = _sheet.getBook();
-		// 範囲(t# や t#RxC1)で参照しているセルに、増えたセルへの参照も登録する
-		Set<Cell> targets = book.getResolver().getReferencingCells(this);
+		Set<Cell> targets = registerAddedCells();
+		targets.addAll(newCells);
+		_sheet.getBook().getCalculator().recalcReferencingCells(targets);
+	}
+
+	/**
+	 * 範囲(t# や t#RxC1)で参照しているセルに、増えたセルへの参照も登録します。再計算はしません。
+	 * @return このテーブルを参照しているセル
+	 */
+	private Set<Cell> registerAddedCells() {
+		Set<Cell> targets = _sheet.getBook().getResolver().getReferencingCells(this);
 		for (Cell cell : targets) {
 			cell.registerReferences();
 		}
-		targets.addAll(newCells);
-		book.getCalculator().recalcReferencingCells(targets);
+		return targets;
+	}
+
+	/**
+	 * 末尾に行を足します。式の写しと値を続けて入れられるように、再計算はしません(DESIGN.md 5.14)。
+	 * @param count 足す行数
+	 * @return 再計算の要るセル。新しいセルと、このテーブルを参照しているセル
+	 */
+	Set<Cell> appendRowsWithoutRecalc(int count) {
+		int oldRowSize = getRowSize();
+		createRows(oldRowSize, count);
+		Set<Cell> targets = registerAddedCells();
+		targets.addAll(cellsInRows(oldRowSize, getRowSize()));
+		return targets;
 	}
 
 	/**
@@ -687,7 +707,7 @@ public class Table implements CellGroupReference {
 	/**
 	 * 式の中の名前がこのテーブルを指すなら、名前の中で位置や範囲(R1C1など)が始まる場所を返します。指していなければ-1を返します。
 	 */
-	private int addressStart(Cell cell, String name) {
+	int addressStart(Cell cell, String name) {
 		int sharp = name.indexOf('#');
 		if (sharp < 0) {
 			// テーブルの中の式では、R1C1 や R1C1:RC1 だけでそのテーブルを指す
