@@ -38,7 +38,7 @@ total.getValue().asNumber();              // 6000
 java -jar target/picosheet-0.2.0-SNAPSHOT.jar calc examples/in-gst-invoice/gst-invoice.psheet --values examples/in-gst-invoice/input-sample.psheet --get total
 ```
 
-`--help` で使い方を表示します。テキストの書き方は AI_REFERENCE.md の9章、コマンドの詳しい説明は11章にあります。
+`--help` で使い方を、`guide` で計算の書き方と使える関数を表示します（英語）。AI に使わせるときは、まず `--help` を読むように伝えてください。テキストの書き方は AI_REFERENCE.md の9章、コマンドの詳しい説明は11章にあります。
 
 ## 現在の状況
 

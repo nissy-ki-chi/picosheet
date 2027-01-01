@@ -19,6 +19,7 @@ package com.nissy_ki_chi.picosheet.cli;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -63,6 +64,7 @@ public final class PsheetCommand {
 			Usage:
 			  psheet calc  <definition> [--values <file>] [--get <name>]... [--trace] [--output <file>]
 			  psheet check <definition> [--values <file>]
+			  psheet guide
 			  psheet --help
 			  psheet --version
 			""";
@@ -72,6 +74,7 @@ public final class PsheetCommand {
 			Commands:
 			  calc             Calculate the definition and print the values as JSON.
 			  check            Report problems in the definition. Prints nothing if there are none.
+			  guide            Explain how to write definitions and input values, and list the functions.
 
 			Options:
 			  --values <file>  Put the input values in this file into the cells before calculating.
@@ -90,6 +93,8 @@ public final class PsheetCommand {
 			  2  Wrong usage, or a file that cannot be read or written
 			  3  Problems in the definition, the input values or the names given to --get
 			  4  Calculated, but the printed cells contain error values (calc only)
+
+			Run 'psheet guide' to learn how to write definitions.
 			""";
 
 	/**
@@ -154,6 +159,13 @@ public final class PsheetCommand {
 			print("Picosheet " + (version == null ? "(unknown version)" : version) + "\n");
 			return OK;
 		}
+		if (!args.isEmpty() && args.get(0).equals("guide")) {
+			if (args.size() > 1) {
+				throw usage("guide takes no arguments: " + args.get(1));
+			}
+			print(guide());
+			return OK;
+		}
 		Options options = parse(args);
 		checkOutput(options);
 		Book book = load(options);
@@ -175,6 +187,17 @@ public final class PsheetCommand {
 		boolean hasError = names.stream().flatMap(name -> cells(book, name).stream())
 				.anyMatch(cell -> cell.getValue() instanceof Value.Error);
 		return hasError ? ERROR_VALUE : OK;
+	}
+
+	/**
+	 * 定義の書き方の説明を、jar の中のファイルから読みます。
+	 */
+	private static String guide() {
+		try (InputStream in = PsheetCommand.class.getResourceAsStream("guide.txt")) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	private static Options parse(List<String> args) throws Failure {

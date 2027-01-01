@@ -201,7 +201,8 @@ public class TextReader {
 	}
 
 	/**
-	 * 値として入れるものなら、その値を返します。式なら null を返します(DESIGN.md 5.5)。<br>
+	 * 値として入れるものなら、その値を返します。式なら null を返します(DESIGN.md 5.5)。
+	 * 後ろに % が1つ付いた数値も値です(8% は 0.08)。<br>
 	 * 括弧は木に残らないので、(5) を値にしないように、位置も確かめます。
 	 * @param source 前後の空白を除いた、値か式の文字列
 	 * @param formula source を解析したもの
@@ -214,23 +215,40 @@ public class TextReader {
 		if (parsed.expr() instanceof Expr.Literal literal && literal.position() == 0 && !(literal.value() instanceof Value.Error)) {
 			return literal.value();
 		}
-		if (parsed.expr() instanceof Expr.Unary unary && unary.operatorType() == Expr.Unary.UnaryOperatorType.NEGATE
-				&& unary.operand() instanceof Expr.Literal literal && literal.value() instanceof Value.Numeric numeric
-				&& source.indexOf('(') < 0) {
-			return new Value.Numeric(numeric.value().negate());
+		if (source.indexOf('(') >= 0) {
+			return null;
+		}
+		boolean percent = parsed.expr() instanceof Expr.Unary unary && unary.operatorType() == Expr.Unary.UnaryOperatorType.PERCENT;
+		BigDecimal number = signedNumberOf(percent ? ((Expr.Unary) parsed.expr()).operand() : parsed.expr());
+		if (number == null) {
+			return null;
+		}
+		return new Value.Numeric(percent ? number.movePointLeft(2) : number);
+	}
+
+	/**
+	 * 数値か、- の付いた数値なら、その値を返します。それ以外は null を返します。
+	 */
+	private static BigDecimal signedNumberOf(Expr expr) {
+		if (expr instanceof Expr.Literal literal && literal.value() instanceof Value.Numeric numeric) {
+			return numeric.value();
+		}
+		if (expr instanceof Expr.Unary unary && unary.operatorType() == Expr.Unary.UnaryOperatorType.NEGATE
+				&& unary.operand() instanceof Expr.Literal literal && literal.value() instanceof Value.Numeric numeric) {
+			return numeric.value().negate();
 		}
 		return null;
 	}
 
 	/**
-	 * 数字と小数点とカンマだけでできた文字列。負の数の - は付いてもよい
+	 * 数字と小数点とカンマだけでできた文字列。負の数の - と、後ろの % は付いてもよい
 	 */
-	private static final Pattern NUMBER_CHARACTERS = Pattern.compile("-?\\s*[0-9.,]+");
+	private static final Pattern NUMBER_CHARACTERS = Pattern.compile("-?\\s*[0-9.,]+\\s*%?");
 
 	/**
-	 * カンマのない数値。負の数の - は付いてもよい
+	 * カンマのない数値。負の数の - と、後ろの % は付いてもよい
 	 */
-	private static final Pattern NUMBER = Pattern.compile("-?\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)");
+	private static final Pattern NUMBER = Pattern.compile("-?\\s*(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%?");
 
 	/**
 	 * 数字と数字の間にないカンマ
@@ -890,7 +908,7 @@ public class TextReader {
 		}
 
 		/**
-		 * セルに値か式を入れます。リテラル1つと、- の付いた数値は値、それ以外は式です(DESIGN.md 5.5)。
+		 * セルに値か式を入れます。リテラル1つと、- や % の付いた数値は値、それ以外は式です(DESIGN.md 5.5)。
 		 */
 		private void setContent(Cell cell, Content content) {
 			if (content.formula() == null) {
@@ -1131,7 +1149,8 @@ public class TextReader {
 		private Value readValue(Content content) {
 			Value value = content.formula() == null ? null : literalOf(content.source(), content.formula());
 			if (value == null && content.formula() instanceof Formula.Parsed) {
-				addProblem(content.place(), "Expected a value but found a formula");
+				addProblem(content.place(), "Expected a value but found a formula."
+						+ " Write a number, \"text\", TRUE, FALSE, DATE \"...\" or DATETIME \"...\"");
 			}
 			// 読めない式は、readContent が誤りにしている
 			return value == null ? new Value.Empty() : value;

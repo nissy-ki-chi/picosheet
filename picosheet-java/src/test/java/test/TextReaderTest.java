@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 
 import com.nissy_ki_chi.picosheet.Argument;
 import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.Cell.CellType;
 import com.nissy_ki_chi.picosheet.FunctionRegistry;
 import com.nissy_ki_chi.picosheet.FunctionSpec;
@@ -305,7 +306,7 @@ public class TextReaderTest extends TestCase {
 	}
 
 	/**
-	 * リテラル1つと - の付いた数値は値、それ以外は式になること(DESIGN.md 5.5)
+	 * リテラル1つと、- や % の付いた数値は値、それ以外は式になること(DESIGN.md 5.5)
 	 */
 	public void testValueOrFormula() throws TextReadException {
 		Book book = read("""
@@ -318,7 +319,7 @@ public class TextReaderTest extends TestCase {
 				f1 = (5)
 				f2 = -(5)
 				f3 = --5
-				f4 = 5%
+				f4 = 5%%
 				f5 = n
 				""");
 		Sheet sheet = book.getSheet("Sheet1");
@@ -333,6 +334,69 @@ public class TextReaderTest extends TestCase {
 			assertEquals(name, CellType.FORMULA, sheet.getCell(name).getCellType());
 		}
 		assertEquals("=(5)", sheet.getCell("f1").getFormula());
+	}
+
+	/**
+	 * 後ろに % が1つ付いた数値は値になり、カンマも入れられること。定義でもテーブルでも入力でも同じこと(DESIGN.md 5.5)
+	 */
+	public void testPercentValue() throws TextReadException {
+		Book book = read("a = 8%\nb = -2.5 %\nc = 1,200%\nd = 0%\nt# = | 10% |\nsum = a + t#R1C1");
+		Sheet sheet = book.getSheet("Sheet1");
+		for (String name : List.of("a", "b", "c", "d", "t#R1C1")) {
+			assertEquals(name, CellType.NUMBER, sheet.getCell(name).getCellType());
+		}
+		assertEquals("0.08", value(book, "Sheet1!a"));
+		assertEquals("-0.025", value(book, "Sheet1!b"));
+		assertEquals("12.00", value(book, "Sheet1!c"));
+		assertEquals("0.18", value(book, "Sheet1!sum"));
+		new TextReader().readValues(book, "a = 5%\nd = 3%\nt#R1C1 = 20%");
+		assertEquals("0.25", value(book, "Sheet1!sum"));
+		assertEquals("0.03", value(book, "Sheet1!d"));
+	}
+
+	/**
+	 * % を使った計算と、括弧や % の重なりがあるものは、式のままであること
+	 */
+	public void testPercentFormula() throws TextReadException {
+		Book book = read("a = (8%)\nb = 8%%\nc = 8%+1\nd = +8%\ne = a%\nf = -(8)%");
+		for (Cell cell : book.getSheet("Sheet1").getCells()) {
+			assertEquals(cell.getName(), CellType.FORMULA, cell.getCellType());
+		}
+		assertProblems(new TextReader(), "a = 1,,0%", "1:6 A comma in a number must be between two digits");
+	}
+
+	/**
+	 * 式の入ったセルに値を入れようとしたときの説明では、長い式は途中で切り、改行は空白にすること
+	 */
+	public void testLongFormulaInProblem() throws TextReadException {
+		Book book = read("a = (1 +\n  1)\nb = \"123456789012345678901234567890123456789𠮷\" & 1");
+		try {
+			new TextReader().readValues(book, "a = 1\nb = 1");
+			fail();
+		} catch (TextReadException e) {
+			assertEquals("Sheet1!a: Cell has the formula '=(1 + 1)', so a value cannot be put in it", e.getProblems().get(0).message());
+			assertEquals("Sheet1!b: Cell has the formula '=\"123456789012345678901234567890123456789...', so a value cannot be put in it",
+					e.getProblems().get(1).message());
+		}
+	}
+
+	/**
+	 * 範囲の書き間違いには、正しい書き方を知らせること。表の計算とは区別すること
+	 */
+	public void testMisspelledRange() throws TextReadException {
+		String t = "t# = | 1 | 2 |\n";
+		String other = "' is not a valid range. Write t#R1C2 for a cell, t#RxC2 for a column or t#R1Cx for a row";
+		assertProblems(new TextReader(), t + "a = SUM(t#C2)", "2:9 't#C2' is not a valid range. Write t#RxC2 for the whole column");
+		assertProblems(new TextReader(), t + "a = t#c12", "2:5 't#c12' is not a valid range. Write t#RxC12 for the whole column");
+		assertProblems(new TextReader(), t + "a = SUM(t#R1)", "2:9 't#R1' is not a valid range. Write t#R1Cx for the whole row");
+		assertProblems(new TextReader(), t + "a = SUM(Sheet1!t#C2)",
+				"2:9 'Sheet1!t#C2' is not a valid range. Write Sheet1!t#RxC2 for the whole column");
+		assertProblems(new TextReader(), t + "a = SUM(t#r1c1)", "2:9 't#r1c1" + other);
+		assertProblems(new TextReader(), t + "a = SUM(t#price)", "2:9 't#price" + other);
+		for (String formula : List.of("SUM(t#*t#)", "SUM(t# C2)", "SUM(t#RxC1 C2)")) {
+			String name = formula.contains("RxC1") ? "t#RxC1" : "t#";
+			assertProblems(new TextReader(), t + "a = " + formula, "2:9 '" + name + "' can only be used by itself as a function argument");
+		}
 	}
 
 	/**
@@ -633,11 +697,11 @@ public class TextReaderTest extends TestCase {
 				"1:1 'book' cannot be written in input values",
 				"3:1 'note' is already specified",
 				"4:12 Expected only a sheet name after 'sheet'",
-				"5:9 Expected a value but found a formula",
-				"6:7 Expected a value but found a formula",
+				"5:9 Expected a value but found a formula. Write a number, \"text\", TRUE, FALSE, DATE \"...\" or DATETIME \"...\"",
+				"6:7 Expected a value but found a formula. Write a number, \"text\", TRUE, FALSE, DATE \"...\" or DATETIME \"...\"",
 				"7:12 Attributes cannot be written in input values",
 				"8:1 A group cannot be written in input values",
-				"10:9 Expected a value but found a formula",
+				"10:9 Expected a value but found a formula. Write a number, \"text\", TRUE, FALSE, DATE \"...\" or DATETIME \"...\"",
 				"11:1 Row and column numbers start at 1, without leading zeros",
 				"12:11 Unexpected '2'",
 				"13:1 Cannot define a cell of another sheet here; write it under 'sheet sub'",
@@ -660,8 +724,8 @@ public class TextReaderTest extends TestCase {
 				rates#R3C1 = 6
 				""",
 				"4:3 main!prise: No such cell",
-				"5:1 main!total: Cell has a formula",
-				"7:1 main!rates#R2C2: Cell has a formula",
+				"5:1 main!total: Cell has the formula '=price * qty + rates#R2C1', so a value cannot be put in it",
+				"7:1 main!rates#R2C2: Cell has the formula '=price * 2', so a value cannot be put in it",
 				"8:1 main!rates#R3C1: No such cell");
 	}
 

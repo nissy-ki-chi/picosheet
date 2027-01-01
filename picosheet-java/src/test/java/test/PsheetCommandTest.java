@@ -10,8 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
+import com.nissy_ki_chi.picosheet.FunctionRegistry;
 import com.nissy_ki_chi.picosheet.cli.PsheetCommand;
 
 import junit.framework.TestCase;
@@ -309,6 +311,7 @@ public class PsheetCommandTest extends TestCase {
 		assertUsageError("no command");
 		assertUsageError("unknown command: run", "run", _quote);
 		assertUsageError("no definition", "calc");
+		assertUsageError("guide takes no arguments: tables", "guide", "tables");
 		assertUsageError("more than one definition: b", "calc", "a", "b");
 		assertUsageError("unknown option for calc: --cells", "calc", _quote, "--cells", "a");
 		assertUsageError("unknown option for check: --get", "check", _quote, "--get", "result");
@@ -317,6 +320,60 @@ public class PsheetCommandTest extends TestCase {
 		assertUsageError("--values can be given only once", "calc", _quote, "--values", "a", "--values", "b");
 		assertUsageError("--output can be given only once", "calc", _quote, "--output", "a", "--output", "b");
 		assertUsageError("--output needs a file name", "calc", _quote, "--output", "-");
+	}
+
+	private static String between(String text, String start, String end) {
+		int from = text.indexOf(start);
+		assertTrue(start, from >= 0);
+		int to = text.indexOf(end, from + start.length());
+		assertTrue(end, to >= 0);
+		return text.substring(from + start.length(), to);
+	}
+
+	/**
+	 * guide に載せた例が、書いてあるとおりに動くこと
+	 */
+	public void testGuideExample() throws IOException {
+		assertEquals(0, run("guide"));
+		assertEquals("", _err);
+		String guide = _out;
+		assertFalse(guide.contains("\r"));
+		String definition = file("guide.psheet", between(guide, "quote.psheet (the definition):\n", "\ninput.psheet"));
+		String values = file("guide-input.psheet", between(guide, "input.psheet (the input values):\n", "\nRun:"));
+		assertEquals(0, run("calc", definition, "--values", values, "--get", "result"));
+		assertTrue(_out, guide.contains("\n  " + _out));
+	}
+
+	/**
+	 * guide に載せたセルの書き方が、そのまま読めること
+	 */
+	public void testGuideCells() {
+		run("guide");
+		// 説明は、2つ以上の空白の後に書いてある
+		String cells = between(_out, "2. CELLS\n\n", "\n\n  Names use").lines()
+				.filter(line -> line.contains(" = ") || line.contains(" =  "))
+				.map(line -> line.strip().replaceAll("(= \\S.*?|=) {2,}\\S.*$", "$1") + "\n").reduce("", String::concat);
+		assertEquals(cells, 0, runWithInput(cells + "qty = 2\nlater = start + 1.5/24\ndays = start - due\n", "calc", "-"));
+		for (String expected : new String[] { "\"rate\":0.08", "\"total\":2400", "\"memo\":null", "\"ok\":true",
+				"\"start\":{\"datetime\":\"2026-12-31T09:30:00.000\"}", "\"later\":{\"datetime\":\"2026-12-31T11:00:00.000\"}",
+				"\"days\":0.3958333333333333" }) {
+			assertTrue(expected + " " + _out, _out.contains(expected));
+		}
+	}
+
+	/**
+	 * guide の関数の一覧が、組み込みの関数と一致すること
+	 */
+	public void testGuideFunctions() {
+		run("guide");
+		String section = between(_out, "6. FUNCTIONS\n", "There are no others");
+		TreeSet<String> listed = new TreeSet<>();
+		for (String word : section.split("[^A-Z]+(?![a-z])|[A-Z][a-z]+")) {
+			if (word.length() > 1) {
+				listed.add(word);
+			}
+		}
+		assertEquals(FunctionRegistry.withBuiltins().names(), listed);
 	}
 
 	public void testHelpAndVersion() {

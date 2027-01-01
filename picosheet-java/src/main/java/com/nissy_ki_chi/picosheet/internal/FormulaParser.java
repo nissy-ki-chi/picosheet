@@ -72,6 +72,8 @@ public final class FormulaParser {
 	private static Pattern _truefalsePattern = Pattern.compile(TRUE_FALSE_PATTERN, Pattern.CASE_INSENSITIVE);
 	private static Pattern _stringPattern = Pattern.compile(STRING_PATTERN);
 	private static Pattern _dateTimePattern = Pattern.compile(DATETIME_PATTERN);
+	/** テーブルの範囲の書き間違い(t#C2、t#r1)の、# より後ろの部分 */
+	private static final Pattern ROW_OR_COLUMN = Pattern.compile("([RrCc])([1-9][0-9]*)");
 	private static Pattern _functionPattern = Pattern.compile(FUNCTION_NAME_PATTERN);
 
 	/**
@@ -448,7 +450,7 @@ public final class FormulaParser {
 				case Token.Literal literal -> new Expr.Literal(literal.value(), literal.position());
 				case Token.Reference reference -> new Expr.Reference(reference.reference(), reference.position());
 				case Token.GroupReference group -> throw rangeNotAllowed(group);
-				case Token.TableReference table -> throw rangeNotAllowed(table);
+				case Token.TableReference table -> throw misusedTable(table);
 				case Token.Function function -> parseFunction(function);
 				case Token.Operator operator when operator.symbol() == Token.Operator.Symbol.LEFT_PARENTHESIS -> {
 					enter(operator);
@@ -601,7 +603,30 @@ public final class FormulaParser {
 
 		private static FormulaException rangeNotAllowed(Token token) {
 			return new FormulaException("'" + textOf(token) + "' at position " + token.position()
-					+ " can only be used as a function argument", token.position());
+					+ " can only be used by itself as a function argument", token.position());
+		}
+
+		/**
+		 * 書けない場所にあるテーブルの参照の誤りを作ります。<br>
+		 * t#C2 は t# と C2 の2つの字句になるので、すぐ後ろに名前が続いていれば、範囲の書き間違いとして正しい書き方を知らせます。
+		 */
+		private FormulaException misusedTable(Token.TableReference table) {
+			String name = table.tableReference();
+			if (!(name.endsWith("#") && peek() instanceof Token.Reference next
+					&& next.position() == table.position() + name.length())) {
+				return rangeNotAllowed(table);
+			}
+			Matcher wrong = ROW_OR_COLUMN.matcher(next.reference());
+			String hint;
+			if (!wrong.matches()) {
+				hint = name + "R1C2 for a cell, " + name + "RxC2 for a column or " + name + "R1Cx for a row";
+			} else if (wrong.group(1).equalsIgnoreCase("C")) {
+				hint = name + "RxC" + wrong.group(2) + " for the whole column";
+			} else {
+				hint = name + "R" + wrong.group(2) + "Cx for the whole row";
+			}
+			return new FormulaException("'" + name + next.reference() + "' at position " + table.position()
+					+ " is not a valid range. Write " + hint, table.position());
 		}
 
 		/**

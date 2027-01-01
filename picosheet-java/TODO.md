@@ -41,6 +41,9 @@
 | 31 | 設計 | スレッド安全でない。`ConcurrentBookWrapper` は API を手で包み直したもの（約500行）で、保守が大変（2026-12-06：`Element` の全体共通のキャッシュと、static で共有していた `SimpleDateFormat` は、`Element` と一緒に消えた） | static な可変の状態をなくし、「1つのブックは1つのスレッドで使う」ことを基本にする。値は不変にする。並行して使うための仕組みは、そのあとで決める | `ConcurrentBookWrapper`（シート名のないセル名を、`Resolver` の「今のシート」から探している。2026-12-13：#31 まで対応しない） | |
 
 ## 対応済み
+- `.psheet` の書き方と使える関数を、コマンドから知る方法がない問題（旧 #57、2027-01-02。DESIGN.md 6.9）。`psheet guide` を作った（`guide.txt`、`PsheetCommandTest`）
+- 直し方が伝わらない誤りの説明（旧 #58、2027-01-02。DESIGN.md 5.15）。`SUM(t#C2)` には正しい範囲の書き方を、式の入ったセルに値を入れたときにはその式を知らせる（`TextReaderTest`）
+  - `8%` のように `%` の付いた数値を、値として読むようにした（DESIGN.md 5.5）。前は式だったので、入力に書けず、定義に `0%` と書いたセルにも入力できなかった
 - コマンドラインから使えない問題（旧 #56、2027-01-02。DESIGN.md 6）。定義を計算して JSON を出す `psheet calc` と、定義の誤りを確かめる `psheet check` を作った（`PsheetCommand`、`PsheetCommandTest`）
   - 今は `java -jar` で動かす。`psheet` という名前で起動する方法は、使ってみてから決める
 - セルの数や計算の量に上限がなく、小さな定義や入力でメモリや時間を使い切れる問題（旧 #40 の2つ目、2027-01-01。DESIGN.md 3.28）。セルの数・1回の再計算で読むセルの数・作る文字列の長さに上限を付け、ブックごとに変えられるようにした（`BookLimits`、`LimitExceededException`、`BookLimitsTest`）

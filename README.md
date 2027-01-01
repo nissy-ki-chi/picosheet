@@ -38,7 +38,7 @@ If you write the calculation in a text file (`.psheet`), you can run it and get 
 java -jar target/picosheet-0.2.0-SNAPSHOT.jar calc examples/in-gst-invoice/gst-invoice.psheet --values examples/in-gst-invoice/input-sample.psheet --get total
 ```
 
-Use `--help` to see the options. The text format is described in section 9 of AI_REFERENCE.md, and the command in section 11 (both in Japanese).
+Use `--help` to see the options, and `guide` to learn how to write definitions and which functions are available. When an AI assistant uses the command, tell it to read `--help` first. The text format is described in section 9 of AI_REFERENCE.md, and the command in section 11 (both in Japanese).
 
 ## Status
 

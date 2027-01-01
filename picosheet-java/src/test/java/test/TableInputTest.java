@@ -214,11 +214,11 @@ public class TableInputTest extends TestCase {
 				"1:1 A table range in input values must be 'R1C1:RxCn': from row 1 to row x",
 				"3:1 A table range in input values must be 'R1C1:RxCn': from row 1 to row x",
 				"5:1 The last column must not be before the first column",
-				"8:9 Expected a value but found a formula",
-				"9:5 Expected a value but found a formula",
+				"8:9 Expected a value but found a formula. Write a number, \"text\", TRUE, FALSE, DATE \"...\" or DATETIME \"...\"",
+				"9:5 Expected a value but found a formula. Write a number, \"text\", TRUE, FALSE, DATE \"...\" or DATETIME \"...\"",
 				"9:12 A comma in a number must be between two digits",
 				"11:3 Expected 2 columns but found 1",
-				"14:5 Expected a value but found a formula",
+				"14:5 Expected a value but found a formula. Write a number, \"text\", TRUE, FALSE, DATE \"...\" or DATETIME \"...\"",
 				"14:17 Attributes cannot be written in input values",
 				"15:1 A table needs at least one row",
 				"16:1 Row and column numbers start at 1, without leading zeros");
@@ -252,7 +252,7 @@ public class TableInputTest extends TestCase {
 				"1:1 Sheet1!none#: No such table",
 				"3:1 Sheet1!items#: Expected 6 columns but found 2",
 				"5:1 Sheet1!u#R1C1:RxC2: The table has only 1 columns",
-				"7:1 Sheet1!total: Cell has a formula");
+				"7:1 Sheet1!total: Cell has the formula '=SUM(items#RxC4)', so a value cannot be put in it");
 		assertProblems(INVOICE + "u# =\n | 1 |\n | total |\n", """
 				items#R1C3:RxC5 =
 				  | 1 | 2 | 3 |
@@ -260,9 +260,9 @@ public class TableInputTest extends TestCase {
 				u# =
 				  | 1 |
 				""",
-				"2:9 Sheet1!items#R1C4: Cell has a formula",
-				"2:13 Sheet1!items#R1C5: Cell has a formula",
-				"4:1 Sheet1!u#: Cannot clear u#R2C1: it has a formula");
+				"2:9 Sheet1!items#R1C4: Cell has the formula '=RC2 * RC3', so a value cannot be put in it",
+				"2:13 Sheet1!items#R1C5: Cell has the formula '=SUM(R1C4:RC4)', so a value cannot be put in it",
+				"4:1 Sheet1!u#: Cannot clear u#R2C1: it has the formula '=total'");
 		assertProblems(INVOICE, """
 				items#R1C1:RxC1 =
 				  | 1 |
@@ -271,7 +271,7 @@ public class TableInputTest extends TestCase {
 				items#R3C6 = 1
 				items#R2C7 = 1
 				""",
-				"4:1 Sheet1!items#R2C4: Cell has a formula",
+				"4:1 Sheet1!items#R2C4: Cell has the formula '=RC2 * RC3', so a value cannot be put in it",
 				"5:1 Sheet1!items#R3C6: No such cell",
 				"6:1 Sheet1!items#R2C7: No such cell");
 	}

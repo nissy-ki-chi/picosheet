@@ -166,6 +166,7 @@ public class TextWriterTest extends TestCase {
 		s.addCell("d").setFormula("=(5)");
 		s.addCell("e").setFormula("=-(5)");
 		s.addCell("f").setFormula("=+5");
+		s.addCell("g").setFormula("=8%");
 		assertEquals("""
 				book b
 
@@ -176,6 +177,7 @@ public class TextWriterTest extends TestCase {
 				d = (5)
 				e = -(5)
 				f = +5
+				g = (8%)
 				""", write(book));
 		Book copy = roundTrip(book);
 		for (Cell cell : copy.getSheet("s").getCells()) {

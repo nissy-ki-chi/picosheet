@@ -49,6 +49,11 @@ import com.nissy_ki_chi.picosheet.internal.TableInput;
 final class ValueSetter {
 
 	/**
+	 * 誤りの説明に書く式の長さの上限
+	 */
+	private static final int MAX_FORMULA_IN_MESSAGE = 40;
+
+	/**
 	 * 名前か値の誤りを1つ見つけたことを知らせる例外です。クラスの外には出しません。
 	 */
 	private static final class ProblemFound extends Exception {
@@ -106,7 +111,7 @@ final class ValueSetter {
 					throw new ProblemFound("Same cell as '" + sameCell + "'");
 				}
 				if (cell.getCellType() == CellType.FORMULA) {
-					throw new ProblemFound("Cell has a formula");
+					throw new ProblemFound(hasFormula(cell.formula()));
 				}
 				newValues.put(cell, toValue(value, cell.getSheet().getMathContext()));
 			} catch (ProblemFound e) {
@@ -226,6 +231,24 @@ final class ValueSetter {
 		return table;
 	}
 
+	/**
+	 * 式の入ったセルに値を入れようとしたことの説明です。a = 0%+1 のように、値を書いたつもりの式にも気づけるように、式も書きます。
+	 */
+	private static String hasFormula(Formula formula) {
+		return "Cell has the formula " + quote(formula) + ", so a value cannot be put in it";
+	}
+
+	/**
+	 * 説明に書く式。誤りは1行に1つなので改行は空白にし、長い式は途中で切ります。
+	 */
+	private static String quote(Formula formula) {
+		String source = formula.source().strip().replaceAll("\\s+", " ");
+		if (source.codePointCount(0, source.length()) > MAX_FORMULA_IN_MESSAGE) {
+			source = source.substring(0, source.offsetByCodePoints(0, MAX_FORMULA_IN_MESSAGE)) + "...";
+		}
+		return "'=" + source + "'";
+	}
+
 	private static void planInput(TablePlan plan, TableInput input, Map<Cell, Value> newValues, List<Problem> problems) {
 		MathContext mathContext = plan._table.getSheet().getMathContext();
 		for (int column = input.firstColumn(); column <= input.lastColumn(); column++) {
@@ -237,8 +260,8 @@ final class ValueSetter {
 				if (cell != null && cell.getCellType() == CellType.FORMULA) {
 					// 列の全体が式のことが多いので、列ごとに1回だけ知らせる
 					if (!formulaFound) {
-						problems.add(written ? new Problem(input.cellName(row, column), "Cell has a formula")
-								: new Problem(input.name(), "Cannot clear " + cell.getName() + ": it has a formula"));
+						problems.add(written ? new Problem(input.cellName(row, column), hasFormula(cell.formula()))
+								: new Problem(input.name(), "Cannot clear " + cell.getName() + ": it has the formula " + quote(cell.formula())));
 					}
 					formulaFound = true;
 					continue;
@@ -305,7 +328,7 @@ final class ValueSetter {
 				continue;
 			}
 			if (plan._formulas.containsKey(column)) {
-				throw new ProblemFound("Cell has a formula");
+				throw new ProblemFound(hasFormula(plan._formulas.get(column)));
 			}
 			plan._newValues.add(new NewValue(row, column, toValue(value, table.getSheet().getMathContext())));
 			return true;
