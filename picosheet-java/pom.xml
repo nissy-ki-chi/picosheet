@@ -85,6 +85,18 @@
 					</includes>
 				</configuration>
 			</plugin>
+			<plugin>
+				<artifactId>maven-jar-plugin</artifactId>
+				<configuration>
+					<archive>
+						<manifest>
+							<!-- java -jar で psheet コマンドを動かす(DESIGN.md 6)。バージョンは psheet のバージョン表示で使う -->
+							<mainClass>com.nissy_ki_chi.picosheet.cli.Main</mainClass>
+							<addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+						</manifest>
+					</archive>
+				</configuration>
+			</plugin>
 		</plugins>
 	</build>
 </project>

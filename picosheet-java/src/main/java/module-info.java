@@ -19,7 +19,8 @@
  * Picosheet のモジュールです(DESIGN.md 3.15、3.16)。<br>
  * 公開するのは <code>com.nissy_ki_chi.picosheet</code>(ブック・シート・セル・値・関数)と
  * <code>com.nissy_ki_chi.picosheet.io</code>(読み書き)だけです。
- * <code>com.nissy_ki_chi.picosheet.internal</code> は公開しません。
+ * <code>com.nissy_ki_chi.picosheet.internal</code> と、コマンド <code>psheet</code> の
+ * <code>com.nissy_ki_chi.picosheet.cli</code>(DESIGN.md 6)は公開しません。
  */
 module com.nissy_ki_chi.picosheet {
 

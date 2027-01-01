@@ -30,6 +30,16 @@ total.getValue().asNumber();              // 6000
 
 The formula syntax, the available functions, the differences from Excel, and how to check for errors are described in [AI_REFERENCE.md](picosheet-java/AI_REFERENCE.md) (in Japanese). Give this document to an AI assistant when you ask it to write code that uses Picosheet.
 
+### Command line
+
+If you write the calculation in a text file (`.psheet`), you can run it and get the results as JSON without writing any Java code. [Build](#building) the jar first, then run this example in the `picosheet-java` folder.
+
+```bash
+java -jar target/picosheet-0.2.0-SNAPSHOT.jar calc examples/in-gst-invoice/gst-invoice.psheet --values examples/in-gst-invoice/input-sample.psheet --get total
+```
+
+Use `--help` to see the options. The text format is described in section 9 of AI_REFERENCE.md, and the command in section 11 (both in Japanese).
+
 ## Status
 
 Development has just restarted, and the current version is `0.2.0-SNAPSHOT`. It is not yet published to Maven Central.
@@ -68,6 +78,7 @@ After `install`, add the following to the `pom.xml` of another project to use Pi
 | `picosheet-java/` | The Java implementation (a Maven project) |
 | `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/` | The public API: books, sheets, cells, values, and functions |
 | `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/io/` | Reading and writing text files and XML |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/cli/` | The `psheet` command (not part of the public API) |
 | `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/internal/` | Formula parsing, evaluation, and built-in functions (not part of the public API) |
 
 ## License

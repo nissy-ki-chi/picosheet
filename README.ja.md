@@ -30,6 +30,16 @@ total.getValue().asNumber();              // 6000
 
 式の書き方、使える関数、Excel と違う点、エラーの調べ方は [AI_REFERENCE.md](picosheet-java/AI_REFERENCE.md) にまとめています。AI に Picosheet を使うコードを書かせるときにも、この資料を渡してください。
 
+### コマンドで使う
+
+計算をテキストファイル（`.psheet`）に書いておけば、Java のコードを書かずに計算して、結果を JSON で受け取れます。次の例は、[ビルド](#ビルド)で jar を作ってから `picosheet-java` フォルダで実行します。
+
+```bash
+java -jar target/picosheet-0.2.0-SNAPSHOT.jar calc examples/in-gst-invoice/gst-invoice.psheet --values examples/in-gst-invoice/input-sample.psheet --get total
+```
+
+`--help` で使い方を表示します。テキストの書き方は AI_REFERENCE.md の9章、コマンドの詳しい説明は11章にあります。
+
 ## 現在の状況
 
 開発を再開したばかりで、バージョンは `0.2.0-SNAPSHOT` です。Maven Central にはまだ公開していません。
@@ -68,6 +78,7 @@ cd picosheet-java
 | `picosheet-java/` | Java 版の本体（Maven プロジェクト） |
 | `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/` | 公開 API（ブック、シート、セル、値、関数） |
 | `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/io/` | テキストファイルや XML との読み書き |
+| `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/cli/` | コマンド `psheet`（公開 API ではない） |
 | `picosheet-java/src/main/java/com/nissy_ki_chi/picosheet/internal/` | 式の解析と計算、組み込み関数（公開 API ではない） |
 
 ## ライセンス
