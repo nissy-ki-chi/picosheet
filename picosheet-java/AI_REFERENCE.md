@@ -144,6 +144,7 @@ total.getValue().asNumber();              // BigDecimal 6000
 | `YEAR(d)`, `MONTH(d)`, `DAY(d)` | 日時だけを受け取る。空・数値・文字列は `WRONG_VALUE`（Excel は空を1900年とする） |
 | `EDATE(d, 月数)`, `EOMONTH(d, 月数)` | 何か月か後の同じ日（なければ月末）と、その月の末日。結果は0時。翌月末は `EOMONTH(d,1)` |
 | `ISBLANK(x)`, `ISERROR(x)`, `ISNUMBER(x)`, `ISDATE(x)` | 空、エラー、数値、日時なら `TRUE`。`ISBLANK("")` は `FALSE`。**`ISNUMBER` は日時でも `TRUE`**（Excel と同じ）。`ISDATE` は Excel にない関数で、日付の形の文字列は `FALSE` |
+| `ERROR(説明)` | 引数を文字列にして、それを説明（`message()`）に持つ `USER_ERROR` のエラーを返す。**Excel にない関数**。入力の誤りを知らせるのに使う（`IF(end < start, ERROR("end is before start"), TRUE)`）。引数がエラーなら、そのエラーを返す |
 | `ROUND(x, 桁数)`, `ROUNDUP(x, 桁数)`, `ROUNDDOWN(x, 桁数)` | 四捨五入（`ROUND(-2.5,0)` → -3）、0から遠いほうへの切り上げ、0に近いほうへの切り捨て。シートの丸め方の設定は使わない。桁数は省略できず、負なら整数の部分を丸める（`ROUND(1234,-2)` → 1200） |
 | `IF(条件, 真のとき[, 偽のとき])` | 条件は論理値か数値（0以外は `TRUE`）か `"TRUE"`/`"FALSE"` の文字列。使わない側は計算しない（`IF(TRUE,1,1/0)` → 1）。偽のときを省くと `FALSE` |
 | `IFERROR(値, エラーのとき)`、`IFNA(値, N/Aのとき)` | Excel と同じ。`IFNA` は `NOT_AVAILABLE` だけを置き換える |
@@ -252,6 +253,7 @@ switch (cell.getValue()) {
 | `NOT_AVAILABLE` | `#N/A` | |
 | `CIRCULAR_REFERENCE` | （ない） | 循環参照。Excel は警告を出して前の値を残すが、Picosheet はエラーにする |
 | `INVALID_FORMULA` | （ない） | 式を解析できなかった（`1+`、`1e3`、`g@+1` など） |
+| `USER_ERROR` | （ない） | 式が関数 `ERROR` で出した。定義を書いた人が想定した誤りなので、ふつうは入力を直す |
 
 エラーはそのまま伝わり、最初に起きたエラーの種類が保たれます（`1/0+1` → `DIVIDE_BY_ZERO`）。
 エラー値の `equals` は**種類だけ**を比べます（`new Value.Error(Value.ErrorKind.DIVIDE_BY_ZERO)` と比べられる）。
@@ -282,7 +284,7 @@ switch (cell.getValue()) {
 |---|---|---|
 | `maxCells` | 100万 | ブックの中のセル（テーブルの空のセルも） |
 | `maxCellReads` | 5億 | 1回の再計算で、式が読むセルの延べ数。1000行5列の表を引く `VLOOKUP` 1つで5,000 |
-| `maxTextLength` | 1億 | 1回の再計算で、式の結果になる文字列の長さの合計 |
+| `maxTextLength` | 1億 | 1回の再計算で、式の結果になる文字列の長さの合計。100文字を超えるエラーの説明と、100桁を超える数値も数える |
 
 ```java
 BookLimits limits = BookLimits.DEFAULT.withMaxCells(5_000_000);
@@ -394,7 +396,7 @@ cell.setValue("2026-05-10 03:14");                            // 文字列から
 | 式 | 結果 |
 |---|---|
 | 日時 + 数値、数値 + 日時、日時 − 数値 | 日時。数値は日数で、小数の部分は時刻（`d+1.5/24` は1時間30分後） |
-| 日時 − 日時 | 数値（日数。時刻が違えば小数も付く） |
+| 日時 − 日時 | 数値（日数。時刻が違えば小数も付く）。**正確ではない**ので、分を数えたり比べたりする前に `ROUND((b - a) * 24 * 60, 0)` のように丸める（ちょうど150分でも `150.0000000000001` になる） |
 | 日時 + 日時、数値 − 日時、`*` `/` `^`、単項の `-` | `WRONG_VALUE` |
 | 結果が 0000年〜9999年の外 | `INVALID_NUMBER` |
 
@@ -658,7 +660,7 @@ java -jar target/picosheet-0.2.0-SNAPSHOT.jar check quote.psheet
 java -jar target/picosheet-0.2.0-SNAPSHOT.jar calc quote.psheet --values input.psheet --get result
 ```
 
-- `guide` は、定義と入力の書き方、使える関数を、1回で読める長さ（英語、約110行）で出します。この資料を渡せないときに使ってください。
+- `guide` は、定義と入力の書き方、使える関数を、1回で読める長さ（英語、約140行）で出します。この資料を渡せないときに使ってください。
 - `check` は、定義に誤りがないかを確かめます。なければ何も出しません。エラー値は誤りにせず、循環参照だけを警告します。
 - `calc` の指定：
   - `--values ファイル`：`readValues` と同じ形の入力値を入れてから計算します。

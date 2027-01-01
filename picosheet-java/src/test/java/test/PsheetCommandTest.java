@@ -361,12 +361,53 @@ public class PsheetCommandTest extends TestCase {
 		}
 	}
 
+	private void assertGuideCheck(String expectedMessage, String definition, String values) throws IOException {
+		int status = runWithInput(values, "calc", definition, "--values", "-", "--get", "Sheet1!pay");
+		assertEquals(_out, 4, status);
+		assertTrue(_out, _out.startsWith("{\"Sheet1\":{\"pay\":{\"error\":\"USER_ERROR\",\"origin\":\"Sheet1!ok\","
+				+ "\"message\":\"" + expectedMessage + "\","));
+	}
+
+	/**
+	 * guide に載せた入力の検査の例が、誤った入力を見つけること
+	 */
+	public void testGuideInputCheck() throws IOException {
+		run("guide");
+		String guide = _out;
+		String check = between(guide, "condition of the results:\n\n", "\n\n  ISDATE, ISNUMBER");
+		String minutes = between(guide, "units or compare it:\n", "\n");
+		String definition = file("check.psheet", "start =\nend =\nvehicle =\nrates# =\n | \"car\" | 200 |\n | \"truck\" | 500 |\n"
+				+ minutes + "\nfee = ROUNDUP(minutes / 30, 0) * VLOOKUP(vehicle, rates#, 2, FALSE)\n" + check + "\n");
+		String start = "start = DATETIME \"2026-12-31T09:10\"\n";
+		String end = "end = DATETIME \"2026-12-31T11:40\"\n";
+		// ちょうど150分。ROUND がないと 6 単位になる
+		assertResult(0, "{\"Sheet1\":{\"pay\":1000}}\n", "",
+				runWithInput(start + end + "vehicle = \"car\"", "calc", definition, "--values", "-", "--get", "Sheet1!pay"));
+		assertGuideCheck("start and end must be DATETIME", definition, "");
+		assertGuideCheck("start and end must be DATETIME", definition, start + "vehicle = \"car\"");
+		assertGuideCheck("start and end must be DATETIME", definition, start + "end = \"2026-12-31T11:40\"\nvehicle = \"car\"");
+		assertGuideCheck("end is before start", definition, start + "end = DATETIME \"2026-12-31T09:09\"\nvehicle = \"car\"");
+		assertGuideCheck("unknown vehicle: bike", definition, start + end + "vehicle = \"bike\"");
+		assertGuideCheck("unknown vehicle: c*", definition, start + end + "vehicle = \"c*\"");
+		assertGuideCheck("unknown vehicle: ", definition, start + end);
+	}
+
+	/**
+	 * guide に載せた、時刻の差の誤差の例が本当に起きること
+	 */
+	public void testGuideTimeDifference() {
+		run("guide");
+		assertTrue(_out, _out.contains("  150.0000000000001)."));
+		runWithInput("a = DATETIME \"2026-12-31T09:10\"\nb = DATETIME \"2026-12-31T11:40\"\nm = (b - a) * 24 * 60\n", "calc", "-");
+		assertTrue(_out, _out.contains("\"m\":150.0000000000001"));
+	}
+
 	/**
 	 * guide の関数の一覧が、組み込みの関数と一致すること
 	 */
 	public void testGuideFunctions() {
 		run("guide");
-		String section = between(_out, "6. FUNCTIONS\n", "There are no others");
+		String section = between(_out, "7. FUNCTIONS\n", "There are no others");
 		TreeSet<String> listed = new TreeSet<>();
 		for (String word : section.split("[^A-Z]+(?![a-z])|[A-Z][a-z]+")) {
 			if (word.length() > 1) {

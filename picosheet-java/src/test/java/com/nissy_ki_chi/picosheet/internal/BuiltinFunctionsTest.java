@@ -125,9 +125,45 @@ public class BuiltinFunctionsTest extends TestCase {
 				"SIN", "COS", "TAN", "AND", "OR", "NOT", "IF", "IFERROR", "IFNA", "CHOOSE",
 				"MAX", "MIN", "COUNT", "COUNTA", "ROUND", "ROUNDUP", "ROUNDDOWN",
 				"SUMIF", "COUNTIF", "VLOOKUP", "MATCH", "INDEX", "DATE", "YEAR", "MONTH", "DAY", "EDATE", "EOMONTH",
-				"ISBLANK", "ISERROR", "ISNUMBER", "ISDATE")) {
+				"ISBLANK", "ISERROR", "ISNUMBER", "ISDATE", "ERROR")) {
 			assertTrue(name, functions.contains(name));
 		}
+	}
+
+	private void assertUserError(String expectedMessage, String formula) {
+		assertError(ErrorKind.USER_ERROR, formula);
+		assertEquals(formula, expectedMessage, ((Value.Error) eval(formula)).message());
+	}
+
+	/**
+	 * ERROR: 引数を & と同じ決まりで文字列にして、説明にする。引数のエラーはそのまま返す
+	 */
+	public void testError() {
+		assertUserError("end is before start", "ERROR(\"end is before start\")");
+		assertUserError("code 1.5", "error(\"code \" & 1.50)");
+		assertUserError("1.5", "ERROR(1.50)");
+		assertUserError("TRUE", "ERROR(TRUE)");
+		assertUserError("2026-12-31T00:00:00.000", "ERROR(DATE \"2026-12-31\")");
+		assertUserError("Error raised by the formula", "ERROR(\"\")");
+		assertEquals(4, ((Value.Error) eval("1 + ERROR(\"a\")")).position());
+		assertError(ErrorKind.DIVIDE_BY_ZERO, "ERROR(1/0)");
+		assertError(ErrorKind.WRONG_VALUE, "ERROR()");
+		assertError(ErrorKind.WRONG_VALUE, "ERROR(\"a\",\"b\")");
+		putTable("t#", num("1"), num("2"), num("3"), num("4"));
+		assertError(ErrorKind.WRONG_VALUE, "ERROR(t#)");
+	}
+
+	/**
+	 * ERROR のエラーは、ほかのエラーと同じに扱う。使わない IF の側では起きない
+	 */
+	public void testErrorIsHandledLikeOthers() {
+		assertUserError("a", "ERROR(\"a\") + ERROR(\"b\")");
+		assertUserError("a", "SUM(1, ERROR(\"a\"))");
+		assertUserError("a", "IFNA(ERROR(\"a\"), 1)");
+		assertNumber("1", "IFERROR(ERROR(\"a\"), 1)");
+		assertBool(true, "ISERROR(ERROR(\"a\"))");
+		assertNumber("1", "COUNT(ERROR(\"a\"), 5)");
+		assertNumber("1", "IF(TRUE, 1, ERROR(\"a\"))");
 	}
 
 	/**

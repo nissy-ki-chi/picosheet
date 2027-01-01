@@ -125,6 +125,8 @@ final class BuiltinFunctions {
 		register(registry, "ISNUMBER", oneValueOrError,
 				test(value -> value instanceof Value.Numeric || value instanceof Value.DateTime));
 		register(registry, "ISDATE", oneValueOrError, test(value -> value instanceof Value.DateTime));
+		// Excel にない関数。ISDATE と同じく、EXCEL_COMPATIBILITY.md 1.5 の条件に合うものだけを足す
+		register(registry, "ERROR", oneValue, BuiltinFunctions::error);
 
 		// 論理
 		register(registry, "AND", values, (args, context) -> logical(args, true));
@@ -148,6 +150,20 @@ final class BuiltinFunctions {
 				return Evaluator.INVALID_NUMBER;
 			}
 		});
+	}
+
+	/**
+	 * ERROR: 引数を説明にしたエラーを返します(DESIGN.md 3.29)。位置と元のセルは、計算する側が補います。
+	 */
+	private static Value error(List<Argument> args, FunctionContext context) {
+		if (!(Evaluator.toText(((Argument.Single) args.get(0)).value()) instanceof Value.Text(String message))) {
+			throw new AssertionError("Arguments must not be errors");
+		}
+		if (message.length() > Limits.MAX_TEXT_LENGTH) {
+			return Limits.TEXT_TOO_LONG;
+		}
+		// 空の説明では何も伝わらないので、決まった文にする
+		return new Value.Error(Value.ErrorKind.USER_ERROR, message.isEmpty() ? null : message);
 	}
 
 	/**

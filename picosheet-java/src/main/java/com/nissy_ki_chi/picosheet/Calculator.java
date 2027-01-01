@@ -76,6 +76,11 @@ class Calculator {
 	private LimitExceededException _deferred;
 
 	/**
+	 * 文字列の長さに加えない、短いエラーの説明の長さ
+	 */
+	private static final int UNCOUNTED_MESSAGE_LENGTH = 100;
+
+	/**
 	 * 循環参照の説明に名前を書くセルの数の上限
 	 */
 	private static final int MAX_LOOP_CELLS_IN_MESSAGE = 10;
@@ -450,13 +455,15 @@ class Calculator {
 	}
 
 	/**
-	 * 式の結果の文字列の長さを加え、上限を超えるなら再計算を止めます。桁数の多い数値も、文字列と同じくらいメモリを使うので加えます。
+	 * 式の結果の文字列の長さを加え、上限を超えるなら再計算を止めます。桁数の多い数値と長いエラーの説明も、文字列と同じくらいメモリを使うので加えます。
 	 */
 	private void countText(Value result) {
 		if (result instanceof Value.Text text) {
 			_textLength += text.value().length();
 		} else if (result instanceof Value.Numeric numeric && numeric.value().precision() > UNCOUNTED_DIGITS) {
 			_textLength += numeric.value().precision();
+		} else if (result instanceof Value.Error error && error.message().length() > UNCOUNTED_MESSAGE_LENGTH) {
+			_textLength += error.message().length();
 		} else {
 			return;
 		}

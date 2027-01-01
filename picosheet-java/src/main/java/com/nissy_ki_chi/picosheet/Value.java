@@ -214,12 +214,13 @@ public sealed interface Value {
 				case NOT_AVAILABLE -> "Value not available";
 				case CIRCULAR_REFERENCE -> "Circular reference";
 				case INVALID_FORMULA -> "Invalid formula";
+				case USER_ERROR -> "Error raised by the formula";
 			};
 		}
 	}
 
 	/**
-	 * エラーの種類です。循環参照を除き、Excel のエラー値と対応します。
+	 * エラーの種類です。Excel にないと書いたものを除き、Excel のエラー値と対応します。
 	 */
 	enum ErrorKind {
 		/**
@@ -254,7 +255,11 @@ public sealed interface Value {
 		 * 式を解析できなかった。Excel にはない(Excel は読めない式を入力させない)。
 		 * 解析できなかった式のセルの値と、そのセルを参照したセルの値になる
 		 */
-		INVALID_FORMULA
+		INVALID_FORMULA,
+		/**
+		 * 式が関数 ERROR で出した。Excel にはない。入力の誤りなどを、定義を書いた人の説明で知らせる(DESIGN.md 3.29)
+		 */
+		USER_ERROR
 	}
 }
 

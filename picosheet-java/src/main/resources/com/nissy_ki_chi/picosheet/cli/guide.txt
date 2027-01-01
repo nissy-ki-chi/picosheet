@@ -57,6 +57,11 @@ Put the cells you want to print in a sheet of their own, as above.
   Dates and times are not numbers, and there is no time without a date.
   start + 1 is a day later, start + 1.5/24 is an hour and a half later, and
   start - due is a number of days. They are printed as {"datetime":"2026-12-31T09:30:00.000"}.
+  The difference is a fraction of a day and is not exact (150 minutes can become
+  150.0000000000001). Round it before you count units or compare it:
+    minutes = ROUND((end - start) * 24 * 60, 0)
+
+  An empty cell counts as 0, so a forgotten input gives a plausible result, not an error.
 
 3. GROUPS
 
@@ -87,26 +92,43 @@ Put the cells you want to print in a sheet of their own, as above.
   - items#R1C1:RxC4 = replaces columns 1 to 4 from the first row. The number of rows is free.
     Missing rows are added, and the formulas of the last row are copied to them.
 
-6. FUNCTIONS
+6. CHECKING THE INPUT
+
+  ERROR("text") makes an error with your own message. Make a cell that is TRUE or an error,
+  and use it as the condition of the results:
+
+    ok  = IF(NOT(AND(ISDATE(start), ISDATE(end))), ERROR("start and end must be DATETIME"),
+          IF(end < start, ERROR("end is before start"),
+          IF(NOT(IFNA(VLOOKUP(vehicle, rates#, 1, FALSE) = vehicle, FALSE)),
+             ERROR("unknown vehicle: " & vehicle), TRUE)))
+    pay = IF(ok, fee)
+
+  ISDATE, ISNUMBER and ISBLANK find inputs that are missing or have the wrong type.
+  Comparing the name that VLOOKUP found with the input also rejects wildcards (see 7).
+
+7. FUNCTIONS
 
   Math:     SUM AVERAGE MAX MIN COUNT COUNTA ABS INT MOD SQRT PI
             ROUND ROUNDUP ROUNDDOWN SIN COS TAN RADIANS DEGREES
   Lookup:   SUMIF COUNTIF VLOOKUP MATCH INDEX CHOOSE
   Logic:    IF IFERROR IFNA AND OR NOT
   Date:     DATE YEAR MONTH DAY EDATE EOMONTH
-  Checks:   ISBLANK ISERROR ISNUMBER ISDATE
+  Checks:   ISBLANK ISERROR ISNUMBER ISDATE ERROR
 
   There are no others (no TODAY or NOW: put the date in the input file).
   ROUND, ROUNDUP and ROUNDDOWN need the number of digits.
   VLOOKUP needs FALSE as the 4th argument for an exact match, as in Excel.
+  With TRUE it finds the last row that is not greater (rows in ascending order),
+  for example a discount by amount.
+  In VLOOKUP, MATCH, SUMIF and COUNTIF, * and ? in a text are wildcards: "c*" finds "car".
 
-7. ATTRIBUTES
+8. ATTRIBUTES
 
   sheet main [precision = 10, rounding = HALF_UP]    significant digits and rounding mode
   price = 1200 [label = "Unit price"]                a description
 
-8. CHECKING THE RESULT
+9. CHECKING THE RESULT
 
   Errors are printed as {"error":"DIVIDE_BY_ZERO","origin":"main!a",...} and the exit status is 4.
-  origin is the cell where the error started.
+  origin is the cell where the error started. "USER_ERROR" comes from ERROR("text").
   Use  --trace --get 'result!total'  to see which cells a value came from.

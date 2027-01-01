@@ -282,6 +282,33 @@ public class BookLimitsTest extends TestCase {
 		assertExceeds(Kind.TEXT_LENGTH, 500, () -> numbers.addCell("b").setFormula("10^500+1"));
 	}
 
+	/**
+	 * 長いエラーの説明も、文字列と同じく数えること。短い説明は数えないこと
+	 */
+	public void testMaxTextLengthOfErrors() throws Exception {
+		Sheet sheet = sheet(BookLimits.DEFAULT.withMaxTextLength(300));
+		sheet.addCell("x").setTextValue("a".repeat(150));
+		sheet.addCell("e1").setFormula("ERROR(x)");
+		assertEquals("a".repeat(150), ((Value.Error) sheet.getCell("e1").getValue()).message());
+		sheet.addCell("e2").setFormula("x+1");
+		for (int i = 0; i < 10; i++) {
+			sheet.addCell("s" + i).setFormula("ERROR(\"" + "b".repeat(100) + "\")");
+		}
+		assertExceeds(Kind.TEXT_LENGTH, 300, () -> sheet.getCell("x").setTextValue("a".repeat(151)));
+	}
+
+	/**
+	 * ERROR の説明は、計算で作る文字列と同じ長さまでにすること
+	 */
+	public void testErrorMessageLength() {
+		Sheet sheet = sheet(BookLimits.DEFAULT);
+		Cell x = sheet.addCell("x").setTextValue("a".repeat(32767));
+		Cell e = sheet.addCell("e").setFormula("ERROR(x)");
+		assertEquals(ErrorKind.USER_ERROR, e.getValue().asErrorKind());
+		x.setTextValue("a".repeat(32768));
+		assertEquals(ErrorKind.WRONG_VALUE, e.getValue().asErrorKind());
+	}
+
 	private static Value.Error error(String formula) {
 		Cell cell = sheet(BookLimits.DEFAULT).addCell("f").setFormula(formula);
 		return cell.getValue() instanceof Value.Error error ? error : null;

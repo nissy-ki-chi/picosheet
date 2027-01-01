@@ -43,7 +43,7 @@ java -jar target/picosheet-0.2.0-SNAPSHOT.jar calc examples/in-gst-invoice/gst-i
 ## 現在の状況
 
 開発を再開したばかりで、バージョンは `0.2.0-SNAPSHOT` です。Maven Central にはまだ公開していません。
-関数はよく使うものに絞ってあり（`SUM`、`IF`、`VLOOKUP` など41個）、分かっている不具合もあります。まだ直していない不具合と、検討中の仕様は [TODO.md](picosheet-java/TODO.md) にあります。
+関数はよく使うものに絞ってあり（`SUM`、`IF`、`VLOOKUP` など42個）、分かっている不具合もあります。まだ直していない不具合と、検討中の仕様は [TODO.md](picosheet-java/TODO.md) にあります。
 
 ## 必要なもの
 
