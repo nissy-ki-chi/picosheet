@@ -18,6 +18,7 @@ package com.nissy_ki_chi.picosheet;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -275,11 +276,16 @@ public class Group implements CellGroupReference {
 		return _cells.contains(cell);
 	}
 
-	/* (非 Javadoc)
-	 * @see com.nissy_ki_chi.picosheet.CellGroupReference#getCells()
+	/**
+	 * このグループのセルを返します。並びは追加した順です。<br>
+	 * 返すのは変更できないビューです。セルの追加と削除は、{@link #addCell(Cell)} や {@link #deleteCell(Cell)} で行ってください。
+	 * グループのセルを足したり消したりすると、ビューの中身も変わります。
+	 * 順に見ながら削除するときは、先に {@code List.copyOf(group.getCells())} で写しを作ってください。
+	 * @return このグループのセル(変更できない)
 	 */
 	public Collection<Cell> getCells(){
-		return _cells;
+		// そのまま返すと、参照の登録と再計算をせずに中身を変えられてしまう
+		return Collections.unmodifiableSet(_cells);
 		// Groups in Group はしばらく実装中止
 		//return getCellsImpl(new HashMap<STRING, Cell>(), new HashSet<STRING>());
 	}

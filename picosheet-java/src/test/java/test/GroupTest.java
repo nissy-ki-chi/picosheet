@@ -17,6 +17,8 @@
 package test;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 
 import com.nissy_ki_chi.picosheet.Book;
@@ -459,6 +461,67 @@ public class GroupTest extends TestCase {
 			group.addCell(sheet.addCell("e" + i).setFormula(i == 0 ? "1/0" : "nothing" + i));
 		}
 		assertEquals(ErrorKind.DIVIDE_BY_ZERO, sheet.addCell("sum").setFormula("SUM(g@)").getValue().asErrorKind());
+	}
+
+	/**
+	 * getCells() で返したものからは、グループの中身を変えられないこと
+	 */
+	public void testGetCellsIsUnmodifiable() {
+		Cell a = sheet.addCell("a").setNumberValue(1);
+		Cell b = sheet.addCell("b").setNumberValue(2);
+		Group group = sheet.addGroup("g@").addCell(a).addCell(b);
+		Cell sum = sheet.addCell("sum").setFormula("SUM(g@)");
+		Collection<Cell> cells = group.getCells();
+		assertUnsupported(cells::clear);
+		assertUnsupported(() -> cells.add(cell));
+		assertUnsupported(() -> cells.remove(a));
+		assertUnsupported(() -> cells.removeIf(member -> true));
+		assertUnsupported(() -> {
+			Iterator<Cell> iterator = cells.iterator();
+			iterator.next();
+			iterator.remove();
+		});
+		assertEquals(List.of(a, b), List.copyOf(group.getCells()));
+		assertEquals("3", sum.getValueString());
+
+		// 写しを作れば、順に見ながら削除できる
+		for (Cell member : List.copyOf(group.getCells())) {
+			group.deleteCell(member);
+		}
+		assertTrue(group.getCells().isEmpty());
+		assertEquals("0", sum.getValueString());
+	}
+
+	private static void assertUnsupported(Runnable change) {
+		try {
+			change.run();
+		} catch (UnsupportedOperationException e) {
+			return;
+		}
+		fail("変更できてしまう");
+	}
+
+	/**
+	 * getCells() で返したものを、同じグループやほかのグループの addCells に渡せること
+	 */
+	public void testAddCellsOfGroup() {
+		Cell a = sheet.addCell("a").setNumberValue(1);
+		Cell b = sheet.addCell("b").setNumberValue(2);
+		Group group = sheet.addGroup("g@").addCell(a).addCell(b);
+		Cell sum = sheet.addCell("sum").setFormula("SUM(g@)");
+		group.addCells(group.getCells());
+		assertEquals(List.of(a, b), List.copyOf(group.getCells()));
+		assertEquals("3", sum.getValueString());
+
+		Cell c = sheet.addCell("c").setNumberValue(4);
+		Group other = sheet.addGroup("h@").addCell(c);
+		group.addCells(other.getCells());
+		assertEquals(List.of(a, b, c), List.copyOf(group.getCells()));
+		assertEquals("7", sum.getValueString());
+		// 渡した元のグループとは別のもの
+		group.deleteCell(c);
+		assertEquals(List.of(c), List.copyOf(other.getCells()));
+		assertEquals("3", sum.getValueString());
 	}
 
 }

@@ -101,6 +101,33 @@ Table table;
 		assertEquals(5, colArray.length);
 	}
 
+	/**
+	 * 行と列の配列のセルが、Rangeの中の同じ位置のセルであること
+	 */
+	public void testArrayCells() {
+		for (String address : new String[] { "R1C1:R5C6", "R2C3:R6C5", "R9C9:R10C10", "R1C1:R10C10" }) {
+			Range range = table.getRange(address);
+			for (int rowPos = 1; rowPos <= range.getRowSize(); rowPos++) {
+				Cell[] rowArray = range.getRowArray(rowPos);
+				assertEquals(address, range.getColSize(), rowArray.length);
+				for (int colPos = 1; colPos <= range.getColSize(); colPos++) {
+					assertSame(address, range.getCell(rowPos, colPos), rowArray[colPos - 1]);
+				}
+			}
+			for (int colPos = 1; colPos <= range.getColSize(); colPos++) {
+				Cell[] colArray = range.getColArray(colPos);
+				assertEquals(address, range.getRowSize(), colArray.length);
+				for (int rowPos = 1; rowPos <= range.getRowSize(); rowPos++) {
+					assertSame(address, range.getCell(rowPos, colPos), colArray[rowPos - 1]);
+				}
+			}
+		}
+		// 左上が R1C1 でない範囲の、最初と最後の列
+		Range range = table.getRange("R2C3:R6C5");
+		assertSame(table.getCell(2, 3), range.getColArray(1)[0]);
+		assertSame(table.getCell(6, 5), range.getColArray(3)[4]);
+	}
+
 	public void testGetRowArrayValue() {
 		// Rangeを通して得るセルが、対応するTableのセルと同一であること
 		Range range = table.getRange("R2C2:R6C6");

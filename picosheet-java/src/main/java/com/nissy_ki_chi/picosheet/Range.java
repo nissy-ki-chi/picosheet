@@ -129,9 +129,10 @@ public class Range implements CellGroupReference {
 	 * @return 指定した列のセルオブジェクト配列
 	 */
 	public Cell[] getColArray(int colPos) {
+		int colIndex = colPos - 1;
 		Cell[] colCells = new Cell[_offsetRowTo - _offsetRowFrom + 1];
 		for (int index = 0; index < colCells.length; index++) {
-			colCells[index] = _table.getCell(_offsetRowFrom + index, _offsetColFrom + colPos);
+			colCells[index] = _table.getCell(_offsetRowFrom + index, _offsetColFrom + colIndex);
 		}
 		return colCells;
 	}
