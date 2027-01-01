@@ -146,14 +146,11 @@ public class Group implements CellGroupReference {
 		if (!_sheet.holds(cell)) {
 			throw new IllegalArgumentException("シートから削除されたセルは、グループ" + this.getName() + "に追加できません");
 		}
-		_cells.add(cell);
-		// このグループを参照しているセルがある場合、それらのセルが追加したセルを参照していることを登録し、再計算する
-		Resolver resolver = _sheet.getBook().getResolver();
-		Set<Cell> referencingCells = resolver.getReferencingCells(this);
-		for (Cell referencingCell: referencingCells) {
-			resolver.registReferences(referencingCell, cell.getFullyQualifiedName());
+		if (_cells.add(cell)) {
+			_sheet.memberAdded(this, cell);
 		}
-		_sheet.getBook().getCalculator().recalcReferencingCells(referencingCells);
+		// このグループを参照しているセルがある場合、再計算する
+		membersChanged();
 		return this;
 	}
 
@@ -247,25 +244,25 @@ public class Group implements CellGroupReference {
 	}
 
 	/**
-	 * グループからセルを取り除くだけで、参照の登録と再計算はしません。
+	 * グループからセルを取り除くだけで、再計算はしません。
 	 * @return 1つでも取り除いた場合true
 	 */
 	boolean removeMembers(Collection<Cell> cells) {
 		boolean removed = false;
 		for (Cell cell : cells) {
-			removed |= _cells.remove(cell);
+			if (_cells.remove(cell)) {
+				_sheet.memberRemoved(this, cell);
+				removed = true;
+			}
 		}
 		return removed;
 	}
 
 	/**
-	 * グループの中のセルが減ったときや名前が変わったときに、グループを参照しているセルの参照を登録し直し、再計算します。
+	 * グループの中のセルが増減したときや名前が変わったときに、グループを参照しているセルを再計算します。
 	 */
 	void membersChanged() {
 		Set<Cell> referencingCells = _sheet.getBook().getResolver().getReferencingCells(this);
-		for (Cell cell : referencingCells) {
-			cell.renewReferences();
-		}
 		_sheet.getBook().getCalculator().recalcReferencingCells(referencingCells);
 	}
 

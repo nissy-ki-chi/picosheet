@@ -75,6 +75,10 @@ public class Sheet implements Comparable<Sheet> {
 	 * このシートが持つセルのMap
 	 */
 	private HashMap<String, Cell> _cells;
+	/**
+	 * セルから、そのセルの入っているグループを引くMap。グループに入っていないセルは含まない
+	 */
+	private final Map<Cell, Set<Group>> _groupsOfCells = new HashMap<Cell, Set<Group>>();
 	private HashMap<String,Group> _groups;
 	private HashMap<String,Table> _tables;
 
@@ -490,7 +494,7 @@ public class Sheet implements Comparable<Sheet> {
 			referencingCell.renewReferences();
 		}
 
-		// このセルの入ったグループを参照しているセルに、新しい名前で参照を登録し直す
+		// このセルの入ったグループを参照しているセルを再計算する
 		for (Group group : this._groups.values()) {
 			if (group.contains(cell)) {
 				group.membersChanged();
@@ -657,12 +661,43 @@ public class Sheet implements Comparable<Sheet> {
 	}
 
 	/**
+	 * 指定したセルの入っているグループを返します。
+	 */
+	Collection<Group> getGroupsOf(Cell cell) {
+		return _groupsOfCells.getOrDefault(cell, Set.of());
+	}
+
+	/**
+	 * グループにセルが入ったことを記録します。シートから削除されたグループなら、何もしません。
+	 */
+	void memberAdded(Group group, Cell cell) {
+		if (this._groups.get(group.getName()) == group) {
+			_groupsOfCells.computeIfAbsent(cell, key -> new LinkedHashSet<Group>(2)).add(group);
+		}
+	}
+
+	/**
+	 * グループからセルが取り除かれたことを記録します。
+	 */
+	void memberRemoved(Group group, Cell cell) {
+		Set<Group> groups = _groupsOfCells.get(cell);
+		if (groups != null && groups.remove(group) && groups.isEmpty()) {
+			_groupsOfCells.remove(cell);
+		}
+	}
+
+	/**
 	 * グループを削除します<br>
 	 * 指定したグループが存在しない場合、何もしません。
 	 * @param group 削除するグループ
 	 */
 	public void deleteGroup(Group group) {
-		this._groups.remove(group.getName());
+		Group removed = this._groups.remove(group.getName());
+		if (removed != null) {
+			for (Cell cell : removed.getCells()) {
+				memberRemoved(removed, cell);
+			}
+		}
 		// このグループを参照していた(そして参照できなくなる)セルがある場合、それらのセルを再計算する
 		recalcReferencingCell(group);
 	}
@@ -771,11 +806,9 @@ public class Sheet implements Comparable<Sheet> {
 		// このテーブルを参照していた(そして参照できなくなる)セルがある場合、それらのセルを再計算する
 		Resolver resolver = this.getBook().getResolver();
 		Set<Cell> referencingCells = resolver.getReferencingCells(table);
-		for (Cell cell : referencingCells) {
-			cell.renewReferences();
-		}
 		for (Cell cell : cells) {
-			referencingCells.addAll(resolver.getDirectReferencingCells(cell));
+			// グループからは上で取り除き、範囲で参照しているセルはもう集めてある
+			referencingCells.addAll(resolver.getSingleReferencingCells(cell));
 		}
 		this.getBook().getCalculator().recalcReferencingCells(referencingCells);
 	}

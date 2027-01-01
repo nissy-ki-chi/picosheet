@@ -207,6 +207,8 @@ class Calculator {
 		// 1. 集める：参照の表を幅優先探索でたどり、「計算必要」のセルを集める
 		Set<Cell> targets = new LinkedHashSet<>();
 		Set<Cell> visited = new HashSet<>();
+		// グループと範囲は1つの中継点として扱い、中のセルの数だけたどり直さない(DESIGN.md 3.27)
+		Set<Referrers> expanded = Resolver.newReferrersSet();
 		Deque<Cell> queue = new ArrayDeque<>();
 		for (Cell cell : changedCells) {
 			if (isCalculable(cell) && cell.getStatus() == CellStatus.REQUIRE_CALCULATION) {
@@ -217,7 +219,7 @@ class Calculator {
 			}
 		}
 		while (!queue.isEmpty()) {
-			for (Cell referencing : resolver.getDirectReferencingCells(queue.poll())) {
+			for (Cell referencing : resolver.getDirectReferencingCells(queue.poll(), expanded)) {
 				// 式を持たないセルは、値が変わらないので先をたどらない
 				if (!isCalculable(referencing)) {
 					continue;
@@ -231,13 +233,23 @@ class Calculator {
 			}
 		}
 
-		// 2. 数える：集めたセルの中にある参照先の数
+		// 2. 数える：集めたセルの中にある参照先の数。グループと範囲は、集めたセルを含むものを参照先1つと数える
 		Map<Cell, Integer> inDegree = new HashMap<>();
+		Map<Referrers, Integer> areaInDegree = new IdentityHashMap<>();
 		for (Cell cell : targets) {
 			inDegree.putIfAbsent(cell, 0);
-			for (Cell referencing : resolver.getDirectReferencingCells(cell)) {
+			for (Cell referencing : resolver.getSingleReferencingCells(cell)) {
 				if (targets.contains(referencing)) {
 					inDegree.merge(referencing, 1, Integer::sum);
+				}
+			}
+			for (Referrers area : resolver.getReferencingAreas(cell)) {
+				if (areaInDegree.merge(area, 1, Integer::sum) == 1) {
+					for (Cell referencing : area.cells()) {
+						if (targets.contains(referencing)) {
+							inDegree.merge(referencing, 1, Integer::sum);
+						}
+					}
 				}
 			}
 		}
@@ -253,9 +265,19 @@ class Calculator {
 		while (!ready.isEmpty()) {
 			Cell cell = ready.poll();
 			order.add(cell);
-			for (Cell referencing : resolver.getDirectReferencingCells(cell)) {
+			for (Cell referencing : resolver.getSingleReferencingCells(cell)) {
 				if (targets.contains(referencing) && inDegree.merge(referencing, -1, Integer::sum) == 0) {
 					ready.add(referencing);
+				}
+			}
+			for (Referrers area : resolver.getReferencingAreas(cell)) {
+				// グループや範囲の中のセルがすべて並んだら、それを参照しているセルに進む
+				if (areaInDegree.merge(area, -1, Integer::sum) == 0) {
+					for (Cell referencing : area.cells()) {
+						if (targets.contains(referencing) && inDegree.merge(referencing, -1, Integer::sum) == 0) {
+							ready.add(referencing);
+						}
+					}
 				}
 			}
 		}

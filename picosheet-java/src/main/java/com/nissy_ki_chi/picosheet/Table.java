@@ -408,27 +408,15 @@ public class Table implements CellGroupReference {
 	}
 
 	/**
-	 * セルが増えたときに、このテーブルを参照しているセルの参照を登録し直し、再計算します。<br>
+	 * セルが増えたときに、このテーブルを参照しているセルを再計算します。<br>
 	 * 渡したセルの式と、渡したセルを名前(t#R4C1)で参照しているセルも再計算します。
 	 * まだなかったセルを参照していて、エラーになっていたセルも、これで直ります。
 	 * @param newCells 新しくできたセル
 	 */
 	void cellsAdded(Collection<Cell> newCells) {
-		Set<Cell> targets = registerAddedCells();
+		Set<Cell> targets = _sheet.getBook().getResolver().getReferencingCells(this);
 		targets.addAll(newCells);
 		_sheet.getBook().getCalculator().recalcReferencingCells(targets);
-	}
-
-	/**
-	 * 範囲(t# や t#RxC1)で参照しているセルに、増えたセルへの参照も登録します。再計算はしません。
-	 * @return このテーブルを参照しているセル
-	 */
-	private Set<Cell> registerAddedCells() {
-		Set<Cell> targets = _sheet.getBook().getResolver().getReferencingCells(this);
-		for (Cell cell : targets) {
-			cell.registerReferences();
-		}
-		return targets;
 	}
 
 	/**
@@ -439,7 +427,7 @@ public class Table implements CellGroupReference {
 	Set<Cell> appendRowsWithoutRecalc(int count) {
 		int oldRowSize = getRowSize();
 		createRows(oldRowSize, count);
-		Set<Cell> targets = registerAddedCells();
+		Set<Cell> targets = _sheet.getBook().getResolver().getReferencingCells(this);
 		targets.addAll(cellsInRows(oldRowSize, getRowSize()));
 		return targets;
 	}

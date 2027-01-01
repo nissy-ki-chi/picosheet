@@ -94,7 +94,7 @@ public class TableCell extends Cell {
 	 * このセルが、このテーブルの何列目にあるかを返します。
 	 * @return テーブルの列番号。テーブルから削除された列のセルなら-1
 	 */
-	private int getColNumber() {
+	int getColNumber() {
 		for (int i = 0; i < _row.getColSize(); i++) {
 			if (_row.getCellByIndex(i) == this) return i + 1;
 		}

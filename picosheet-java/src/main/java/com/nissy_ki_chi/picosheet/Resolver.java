@@ -17,12 +17,16 @@
 package com.nissy_ki_chi.picosheet;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -46,16 +50,48 @@ class Resolver {
 	private Sheet _currentSheet;
 
 	/**
-	 * あるセルまたはグループを参照しているほかのセルの集合を保持するMap。<br>
-	 * 計算の順番と循環参照の説明が実行のたびに変わらないように、集合は追加した順を保つものにする
+	 * セル・グループ・テーブルの完全修飾名から、それを参照しているセルを引くMap。<br>
+	 * グループと範囲は、中のセルに展開しない(DESIGN.md 3.27)。テーブルの名前には、そのテーブルの範囲を参照しているセルをすべて登録する
 	 */
-	private Map<String, Set<Cell>> _references;
+	private Map<String, Referrers> _references;
 
 	/**
-	 * 参照しているセルから、_references に登録した名前を引くMap。<br>
+	 * テーブルの完全修飾名から、そのテーブルの範囲への参照の表を引くMap
+	 */
+	private Map<String, RangeIndex> _ranges;
+
+	/**
+	 * 参照しているセルから、その登録を引くMap。<br>
 	 * 参照先の名前が変わったあとでも、登録をもれなく取り消すために使う
 	 */
-	private Map<Cell, Set<String>> _registeredNames;
+	private Map<Cell, Registration> _registrations;
+
+	/**
+	 * 次の登録の番号
+	 */
+	private long _nextOrder = 0;
+
+	/**
+	 * 1つのセルの式が登録したものです。
+	 */
+	private static final class Registration {
+		/**
+		 * 登録した順の番号。参照しているセルを、登録した順に並べるために使う
+		 */
+		final long _order;
+		/**
+		 * _references に登録した名前
+		 */
+		final Set<String> _names = new HashSet<String>();
+		/**
+		 * _ranges に登録した範囲。テーブルの完全修飾名ごとに持つ。なければ null
+		 */
+		Map<String, Set<RangeIndex.Area>> _areas;
+
+		Registration(long order) {
+			_order = order;
+		}
+	}
 
 
 	@SuppressWarnings("unused")
@@ -68,8 +104,9 @@ class Resolver {
 	 */
 	Resolver(Book book) {
 		_book = book;
-		_references = new HashMap<String, Set<Cell>>();
-		_registeredNames = new HashMap<Cell, Set<String>>();
+		_references = new HashMap<String, Referrers>();
+		_ranges = new HashMap<String, RangeIndex>();
+		_registrations = new HashMap<Cell, Registration>();
 	}
 
 	/**
@@ -295,8 +332,12 @@ class Resolver {
 	void registReferences(Cell referenceCell, String referencesCellName) {
 
 		String fqn = getReferenceName(referenceCell, referencesCellName);
-		_references.computeIfAbsent(fqn, name -> new LinkedHashSet<Cell>()).add(referenceCell);
-		_registeredNames.computeIfAbsent(referenceCell, cell -> new HashSet<String>()).add(fqn);
+		_references.computeIfAbsent(fqn, name -> new Referrers()).cells().add(referenceCell);
+		registration(referenceCell)._names.add(fqn);
+	}
+
+	private Registration registration(Cell referenceCell) {
+		return _registrations.computeIfAbsent(referenceCell, cell -> new Registration(_nextOrder++));
 	}
 
 	/**
@@ -304,17 +345,28 @@ class Resolver {
 	 * @param referenceCell 参照していたセルオブジェクト
 	 */
 	void removeReferences(Cell referenceCell) {
-		Set<String> names = _registeredNames.remove(referenceCell);
-		if (names == null) {
+		Registration registration = _registrations.remove(referenceCell);
+		if (registration == null) {
 			return;
 		}
-		for (String name : names) {
-			Set<Cell> cells = _references.get(name);
+		for (String name : registration._names) {
+			Set<Cell> cells = _references.get(name).cells();
 			cells.remove(referenceCell);
 			// 参照しているセルが1つも無くなった場合、_referencesから削除する
 			if (cells.isEmpty()) {
 				_references.remove(name);
 			}
+		}
+		if (registration._areas != null) {
+			registration._areas.forEach((tableName, areas) -> {
+				RangeIndex index = _ranges.get(tableName);
+				for (RangeIndex.Area area : areas) {
+					index.remove(area, referenceCell);
+				}
+				if (index.isEmpty()) {
+					_ranges.remove(tableName);
+				}
+			});
 		}
 	}
 
@@ -326,10 +378,11 @@ class Resolver {
 	 */
 	Set<Cell> getReferencingCells(Cell referenceCell) {
 		Set<Cell> referencingCells = new LinkedHashSet<Cell>();
+		Set<Referrers> expanded = newReferrersSet();
 		Deque<Cell> queue = new ArrayDeque<Cell>();
 		queue.add(referenceCell);
 		while (!queue.isEmpty()) {
-			for (Cell refCell : getDirectReferencingCells(queue.poll())) {
+			for (Cell refCell : getDirectReferencingCells(queue.poll(), expanded)) {
 				if (referencingCells.add(refCell)) {
 					queue.add(refCell);
 				}
@@ -342,11 +395,75 @@ class Resolver {
 	 * 渡されたセルを直接参照しているセルを返します。<br>
 	 * グループやテーブルを通して参照しているセルも含みます。参照しているセルが無い場合、空のSetが返されます。
 	 * @param referenceCell 調査対象のセル
-	 * @return 調査対象のセルを直接参照しているセル(変更できない)
+	 * @return 調査対象のセルを直接参照しているセル(変更できない)。並びは、参照を登録した順
 	 */
-	Set<Cell> getDirectReferencingCells(Cell referenceCell) {
-		Set<Cell> set = _references.get(referenceCell.getFullyQualifiedName());
-		return set == null ? Collections.emptySet() : Collections.unmodifiableSet(set);
+	Collection<Cell> getDirectReferencingCells(Cell referenceCell) {
+		return getDirectReferencingCells(referenceCell, newReferrersSet());
+	}
+
+	/**
+	 * 渡されたセルを直接参照しているセルのうち、まだ調べていないグループと範囲を通したものと、セル1つの参照のものを返します。<br>
+	 * 参照の表を続けてたどるときに、同じグループや範囲を、中のセルの数だけ調べ直さないようにするために使います。
+	 * @param referenceCell 調査対象のセル
+	 * @param expanded もう調べたグループと範囲。今回調べたものを足す
+	 * @return 調査対象のセルを直接参照しているセル(変更できない)。並びは、参照を登録した順
+	 */
+	Collection<Cell> getDirectReferencingCells(Cell referenceCell, Set<Referrers> expanded) {
+		Collection<Cell> single = getSingleReferencingCells(referenceCell);
+		Set<Cell> merged = null;
+		for (Referrers area : getReferencingAreas(referenceCell)) {
+			if (expanded.add(area)) {
+				if (merged == null) {
+					merged = new HashSet<Cell>(single);
+				}
+				merged.addAll(area.cells());
+			}
+		}
+		if (merged == null) {
+			return single;
+		}
+		List<Cell> ordered = new ArrayList<Cell>(merged);
+		ordered.sort(Comparator.comparingLong(cell -> _registrations.get(cell)._order));
+		return Collections.unmodifiableList(ordered);
+	}
+
+	/**
+	 * 渡されたセルを、セル1つの参照で直接参照しているセルを返します。グループと範囲を通した参照は含みません。
+	 * @return 参照しているセル(変更できない)
+	 */
+	Collection<Cell> getSingleReferencingCells(Cell referenceCell) {
+		Referrers referrers = _references.get(referenceCell.getFullyQualifiedName());
+		return referrers == null ? Collections.emptySet() : Collections.unmodifiableSet(referrers.cells());
+	}
+
+	/**
+	 * 渡されたセルを含み、式から参照されているグループとテーブルの範囲を返します。
+	 * @return グループか範囲ごとの、それを参照しているセル
+	 */
+	List<Referrers> getReferencingAreas(Cell referenceCell) {
+		List<Referrers> areas = new ArrayList<Referrers>();
+		if (referenceCell instanceof TableCell tableCell && !_ranges.isEmpty()) {
+			Table table = tableCell.getTable();
+			RangeIndex index = _ranges.get(table.getFullyQualifiedName());
+			if (index != null) {
+				areas.addAll(index.containing(tableCell.getRowNumber(), tableCell.getColNumber(), table.getRowSize(),
+						table.getColSize()));
+			}
+		}
+		for (Group group : referenceCell.getSheet().getGroupsOf(referenceCell)) {
+			Referrers referrers = _references.get(group.getFullyQualifiedName());
+			if (referrers != null) {
+				areas.add(referrers);
+			}
+		}
+		return areas;
+	}
+
+	/**
+	 * グループと範囲を、オブジェクトで区別する集合を作ります。
+	 */
+	static Set<Referrers> newReferrersSet() {
+		return Collections.newSetFromMap(new IdentityHashMap<Referrers, Boolean>());
 	}
 
 	/**
@@ -358,9 +475,9 @@ class Resolver {
 	Set<Cell> getCellsReferencingSheet(String sheetName) {
 		String prefix = sheetName + "!";
 		Set<Cell> referencingCells = new LinkedHashSet<Cell>();
-		for (Map.Entry<String, Set<Cell>> entry : _references.entrySet()) {
+		for (Map.Entry<String, Referrers> entry : _references.entrySet()) {
 			if (entry.getKey().startsWith(prefix)) {
-				referencingCells.addAll(entry.getValue());
+				referencingCells.addAll(entry.getValue().cells());
 			}
 		}
 		return referencingCells;
@@ -377,7 +494,7 @@ class Resolver {
 		Set<Cell> returnCell = new LinkedHashSet<Cell>();
 		String groupFqn = referenceGroup.getFullyQualifiedName();
 		if (_references.containsKey(groupFqn)) {
-			returnCell.addAll(_references.get(groupFqn));
+			returnCell.addAll(_references.get(groupFqn).cells());
 			return returnCell;
 		} else {
 			return returnCell;
@@ -418,29 +535,14 @@ class Resolver {
 	}
 
 	/**
-	 * このセルがグループを参照していることを登録します
+	 * このセルがグループを参照していることを登録します。グループがまだなくても登録します
 	 * @param cell グループを参照しているセルオブジェクト
 	 * @param referenceGroupName 参照先のグループ名
 	 */
 	void registGroupReferences(Cell cell, String referenceGroupName) {
 
-		String fqn = getFullyQualifiedName(cell.getSheet(), referenceGroupName);
-		// _referencesに登録
-		registReferences(cell, fqn);
-		// グループは存在するか？(別のシートのグループもあるので、シート名からシートを決める)
-		Group group = null;
-		try {
-			group = getGroup(fqn);
-		} catch (ReferenceNotFoundException e) {
-			// 存在しない場合、それ以上何もしない
-			return;
-		}
-
-		// 存在する場合、グループのメンバであるセルたちを得る
-		// セルたちを引数cellのセルが参照しているセルである、としてすべて_referencesに登録
-		for (Cell memberCell: group.getCells()) {
-			registReferences(cell, memberCell.getFullyQualifiedName());
-		}
+		// 中のセルには展開しない。グループにセルを足しても、登録し直さずに済む
+		registReferences(cell, getFullyQualifiedName(cell.getSheet(), referenceGroupName));
 	}
 
 	/**
@@ -454,7 +556,7 @@ class Resolver {
 		Set<Cell> returnCell = new LinkedHashSet<Cell>();
 		String tableFql = referenceTable.getFullyQualifiedName();
 		if (_references.containsKey(tableFql)) {
-			returnCell.addAll(_references.get(tableFql));
+			returnCell.addAll(_references.get(tableFql).cells());
 			return returnCell;
 		} else {
 			return returnCell;
@@ -494,45 +596,28 @@ class Resolver {
 	}
 
 	/**
-	 * このセルがテーブルを参照していることを登録します
+	 * このセルがテーブルか、テーブルの範囲を参照していることを登録します。テーブルがまだなくても登録します
 	 * @param cell テーブルを参照しているセルオブジェクト
 	 * @param referenceTableName 参照先のテーブル名
 	 */
 	void registTableReferences(Cell cell, String referenceTableName) {
 
-		String[] splitFqn  = getFullyQualifiedName(cell.getSheet(), getAbsoluteName(cell, referenceTableName)).split("#");
-		String fqn = splitFqn[0] + "#";
-		String range = null;
-		if (splitFqn.length == 2) {
-			range = splitFqn[1];
-		}
-		// _referencesに登録
-		registReferences(cell, fqn);
-		// テーブルは存在するか？(別のシートのテーブルもあるので、シート名からシートを決める)
-		Table table = null;
-		try {
-			table = getTable(fqn);
-		} catch (ReferenceNotFoundException e) {
-			// 存在しない場合、それ以上何もしない
+		String fqn = getFullyQualifiedName(cell.getSheet(), getAbsoluteName(cell, referenceTableName));
+		int sharp = fqn.indexOf('#');
+		String tableName = fqn.substring(0, sharp + 1);
+		registReferences(cell, tableName);
+		// 範囲は、中のセルに展開しない。テーブルの行や列が増えても、登録し直さずに済む
+		RangeIndex.Area area = RangeIndex.Area.parse(fqn.substring(sharp + 1));
+		if (area == null) {
+			// 行番号・列番号が0のときなど。計算すると参照のエラーになる(TODO #1、DESIGN.md 3.14)
 			return;
 		}
-
-		// 存在する場合、テーブルのメンバであるセルたちを得る
-		// セルたちを引数cellのセルが参照しているセルである、としてすべて_referencesに登録
-		Collection<Cell> collection;
-		if (range == null) {
-			collection = table.getCells();
-		} else {
-			try {
-				collection = table.getRange(range).getCells();
-			} catch (IllegalArgumentException e) {
-				// 行番号・列番号が0や範囲の外のとき。計算すると参照のエラーになる(TODO #1、DESIGN.md 3.14)
-				return;
-			}
+		_ranges.computeIfAbsent(tableName, name -> new RangeIndex()).add(area, cell);
+		Registration registration = registration(cell);
+		if (registration._areas == null) {
+			registration._areas = new HashMap<String, Set<RangeIndex.Area>>(2);
 		}
-		for (Cell memberCell: collection) {
-			registReferences(cell, memberCell.getFullyQualifiedName());
-		}
+		registration._areas.computeIfAbsent(tableName, name -> new HashSet<RangeIndex.Area>(2)).add(area);
 	}
 
 }
