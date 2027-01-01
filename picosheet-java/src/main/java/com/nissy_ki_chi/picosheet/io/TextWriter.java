@@ -108,7 +108,7 @@ public class TextWriter {
 			addLabel(attributes, sheet.getName(), sheet.getLabel());
 			_text.append("\nsheet ").append(sheet.getName()).append(attributes(" ", attributes)).append('\n');
 
-			sorted(sheet.getCells(), Cell::getName).forEach(this::writeCell);
+			plainCells(sheet).forEach(this::writeCell);
 			sorted(sheet.getGroups(), Group::getName).forEach(this::writeGroup);
 			sorted(sheet.getTables(), Table::getName).forEach(this::writeTable);
 		}
@@ -257,6 +257,13 @@ public class TextWriter {
 
 		private void addProblem(String name, String message) {
 			_problems.add(new Problem(name, message));
+		}
+
+		/**
+		 * テーブルの中を除いた、シートのセルを名前の順に返します。テーブルの中のセルは、テーブルとして書きます。
+		 */
+		private static List<Cell> plainCells(Sheet sheet) {
+			return sheet.getCells().stream().filter(cell -> !(cell instanceof TableCell)).toList();
 		}
 
 		/**

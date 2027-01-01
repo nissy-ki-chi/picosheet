@@ -66,6 +66,12 @@ public final class Evaluator {
 		 * グループの値を返します。Argument.Bag か、見つからなければエラーの Argument.Single を返します。
 		 */
 		Argument bagOf(Expr.GroupReference group);
+
+		/**
+		 * 削除されたセルへの参照(#REF!)を計算したことを知らせます。値はいつも参照のエラーなので、返すものはありません。
+		 */
+		default void deletedRead(Expr.Literal deleted) {
+		}
 	}
 
 	/**
@@ -134,7 +140,12 @@ public final class Evaluator {
 
 	private Value evaluateNode(Expr expr) {
 		return switch (expr) {
-			case Expr.Literal literal -> literal.value();
+			case Expr.Literal literal -> {
+				if (literal.value() instanceof Value.Error) {
+					_lookup.deletedRead(literal);
+				}
+				yield literal.value();
+			}
 			case Expr.Reference reference -> Objects.requireNonNull(_lookup.valueOf(reference),
 					"Lookup returned null: " + reference.reference());
 			case Expr.Unary unary -> evaluateUnary(unary);

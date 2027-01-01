@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -290,9 +291,10 @@ class Calculator {
 				continue;
 			}
 			cell.setStatus(CellStatus.UNDER_CALCULATION);
+			CellLookup lookup = new CellLookup(cell);
 			try {
 				Formula.Parsed parsed = (Formula.Parsed) cell.formula();
-				Evaluator evaluator = new Evaluator(cell.getSheet().getMathContext(), new CellLookup(cell), _book.getFunctions().table());
+				Evaluator evaluator = new Evaluator(cell.getSheet().getMathContext(), lookup, _book.getFunctions().table());
 				Value result = evaluator.evaluate(parsed.expr());
 				// このセルで起きたエラーに、元のセルとしてこのセルの名前を入れる(DESIGN.md 3.14)
 				if (result instanceof Value.Error error && error.origin() == null) {
@@ -300,14 +302,18 @@ class Calculator {
 				}
 				cell.setValue(result);
 				cell.setStatus(CellStatus.CALCULATED);
+				cell.recordRead(lookup._read);
 				stack.pop();
 			} catch (NotYetCalculated e) {
 				// 先に参照先を計算する。cell は計算中のまま待つ
 				_retryCount++;
+				// このあと循環参照のエラーになると計算し直さないので、ここまでに読んだ参照を記録する
+				cell.recordRead(lookup._read);
 				for (Cell pending : e.cells) {
 					stack.push(pending);
 				}
 			} catch (CircularReferenceFound e) {
+				cell.recordRead(lookup._read);
 				// スタックの e.cell から上の計算中のセルが循環している。循環参照のエラーにする
 				// それぞれのセルが、自分を元のセルとするエラーになる(DESIGN.md 3.14)
 				// (エラーにしたセルは、上に出てきたときに計算済みとして取り除かれる)
@@ -380,6 +386,10 @@ class Calculator {
 		 * 計算しているセル
 		 */
 		private final Cell _cell;
+		/**
+		 * 計算する中で読んだ参照(DESIGN.md 3.26)。式の木の節を、同じオブジェクトかどうかで区別する
+		 */
+		private final Set<Expr> _read = Collections.newSetFromMap(new IdentityHashMap<>(4));
 
 		CellLookup(Cell cell) {
 			this._cell = cell;
@@ -387,6 +397,7 @@ class Calculator {
 
 		@Override
 		public Value valueOf(Expr.Reference reference) {
+			_read.add(reference);
 			Cell referCell = findCell(Resolver.getAbsoluteName(_cell, reference.reference()));
 			if (referCell == null) {
 				return referenceNotFound(reference.reference());
@@ -396,6 +407,7 @@ class Calculator {
 
 		@Override
 		public Argument areaOf(Expr.TableReference table) {
+			_read.add(table);
 			Range range;
 			Collection<Cell> cells;
 			try {
@@ -411,6 +423,7 @@ class Calculator {
 
 		@Override
 		public Argument bagOf(Expr.GroupReference group) {
+			_read.add(group);
 			Collection<Cell> cells;
 			try {
 				cells = _book.getResolver().getCellsFromGroup(qualify(group.groupReference()));
@@ -418,6 +431,11 @@ class Calculator {
 				return new Argument.Single(referenceNotFound(group.groupReference()));
 			}
 			return new ValueBag(valuesOf(cells));
+		}
+
+		@Override
+		public void deletedRead(Expr.Literal deleted) {
+			_read.add(deleted);
 		}
 
 		/**

@@ -16,20 +16,26 @@
  */
 package com.nissy_ki_chi.picosheet.io;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.nissy_ki_chi.picosheet.Book;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.Group;
+import com.nissy_ki_chi.picosheet.Reference;
 import com.nissy_ki_chi.picosheet.ReferenceNotFoundException;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
+import com.nissy_ki_chi.picosheet.TableCell;
 import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.internal.DateTimes;
 
@@ -90,6 +96,113 @@ public class JsonWriter {
 	}
 
 	/**
+	 * 名前で指定したセルの値が、どのセルから計算されたかを JSON にします(DESIGN.md 3.26)。<br>
+	 * 計算で読んだ参照を元の入力までたどり、見つかったセルを1回ずつ、完全な名前をキーにして書きます。
+	 * <pre>
+	 * {"main!total":{"formula":"=price*2","value":2400,"references":[
+	 *   {"text":"price","position":0,"target":"main!price","found":true,"used":true}]},
+	 *  "main!price":{"value":1200}}
+	 * </pre>
+	 * 式のないセルには、<code>formula</code>と<code>references</code>がありません。
+	 * 計算で読まなかった参照(<code>IF</code>で選ばれなかった側など)は、<code>used</code>を<code>false</code>にして書き、その先はたどりません。
+	 * グループの参照には、中のセルの名前を<code>cells</code>に書きます。<br>
+	 * 並びは、指定したセルから近い順です。
+	 * @param book 調べるブック
+	 * @param names 調べるものの名前。<code>write(Book, Collection)</code>と同じものを指定できる
+	 * @return JSON の文字列
+	 * @throws ReferenceNotFoundException ない名前がある場合。説明には、ない名前をすべて含みます
+	 */
+	public String writeTrace(Book book, Collection<String> names) {
+		// 見つけた順に並ぶ。循環していても、同じセルは1回しか調べない
+		Set<Cell> found = new LinkedHashSet<>();
+		List<String> problems = new ArrayList<>();
+		for (String name : names) {
+			Collection<Cell> cells = cells(book, name);
+			if (cells == null) {
+				problems.add("No such sheet, cell, group or table: " + name);
+			} else {
+				found.addAll(cells);
+			}
+		}
+		if (!problems.isEmpty()) {
+			throw new ReferenceNotFoundException(String.join("\n", problems));
+		}
+		Deque<Cell> queue = new ArrayDeque<>(found);
+		Map<String, String> members = new LinkedHashMap<>();
+		while (!queue.isEmpty()) {
+			Cell cell = queue.poll();
+			List<Reference> references = cell.getReferences();
+			members.put(cell.getFullyQualifiedName(), trace(cell, references));
+			for (Reference reference : references) {
+				if (reference.used()) {
+					for (Cell referred : reference.cells()) {
+						if (found.add(referred)) {
+							queue.add(referred);
+						}
+					}
+				}
+			}
+		}
+		return object(members);
+	}
+
+	/**
+	 * 名前が指すもののセルを、名前の順(テーブルは行ごとの順)に返します。
+	 * @return 名前が指すものがなければ null
+	 */
+	private static Collection<Cell> cells(Book book, String name) {
+		if (name == null) {
+			return null;
+		}
+		int separator = name.indexOf('!');
+		String sheetName = separator < 0 ? name : name.substring(0, separator);
+		if (!book.sheetExists(sheetName)) {
+			return null;
+		}
+		Sheet sheet = book.getSheet(sheetName);
+		if (separator < 0) {
+			return sheet.getCells();
+		}
+		String shortName = name.substring(separator + 1);
+		if (shortName.contains("!")) {
+			return null;
+		} else if (sheet.groupExists(shortName)) {
+			return sorted(sheet.getGroup(shortName).getCells(), Cell::getName);
+		} else if (sheet.tableExists(shortName)) {
+			return sheet.getTable(shortName).getCells();
+		}
+		return sheet.cellExists(shortName) ? List.of(sheet.getCell(shortName)) : null;
+	}
+
+	private static String trace(Cell cell, List<Reference> references) {
+		Map<String, String> members = new LinkedHashMap<>();
+		boolean hasFormula = cell.getCellType() == Cell.CellType.FORMULA;
+		if (hasFormula) {
+			members.put("formula", string(cell.getFormula()));
+		}
+		members.put("value", value(cell));
+		if (hasFormula) {
+			members.put("references", "[" + String.join(",", references.stream().map(JsonWriter::reference).toList()) + "]");
+		}
+		return object(members);
+	}
+
+	private static String reference(Reference reference) {
+		Map<String, String> members = new LinkedHashMap<>();
+		members.put("text", string(reference.text()));
+		members.put("position", Integer.toString(reference.position()));
+		members.put("target", reference.target() == null ? "null" : string(reference.target()));
+		members.put("found", Boolean.toString(reference.found()));
+		members.put("used", Boolean.toString(reference.used()));
+		// 範囲の中のセルは名前から分かるが、グループの中のセルは分からない
+		if (reference.kind() == Reference.Kind.GROUP) {
+			members.put("cells", "[" + String.join(",", sorted(reference.cells(), Cell::getFullyQualifiedName).stream()
+					.map(cell -> string(cell.getFullyQualifiedName())).toList()) + "]");
+		}
+		return object(members);
+	}
+
+	/**
 	 * 名前が指すものを足します。
 	 * @return 名前が指すものがなければ false
 	 */
@@ -105,7 +218,7 @@ public class JsonWriter {
 		Sheet sheet = book.getSheet(sheetName);
 		Map<String, String> contents = new LinkedHashMap<>();
 		if (separator < 0) {
-			sorted(sheet.getCells(), Cell::getName).forEach(cell -> contents.put(cell.getName(), value(cell)));
+			plainCells(sheet).forEach(cell -> contents.put(cell.getName(), value(cell)));
 			sorted(sheet.getGroups(), Group::getName).forEach(group -> contents.put(group.getName(), group(group)));
 			sorted(sheet.getTables(), Table::getName).forEach(table -> contents.put(table.getName(), table(table)));
 		} else {
@@ -130,6 +243,13 @@ public class JsonWriter {
 		}
 		sheets.computeIfAbsent(sheetName, key -> new LinkedHashMap<>()).putAll(contents);
 		return true;
+	}
+
+	/**
+	 * テーブルの中を除いた、シートのセルを名前の順に返します。テーブルの中のセルは、テーブルとして書きます。
+	 */
+	private static List<Cell> plainCells(Sheet sheet) {
+		return sheet.getCells().stream().filter(cell -> !(cell instanceof TableCell)).toList();
 	}
 
 	/**

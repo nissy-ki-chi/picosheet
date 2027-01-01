@@ -21,6 +21,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
+import com.nissy_ki_chi.picosheet.Value;
+
 /**
  * セルの式を表す不変(immutable)のオブジェクトです。<br>
  * 利用者が書いた式の文字列と、それを解析した結果を組にして持ちます。
@@ -49,7 +51,20 @@ public sealed interface Formula {
 			return Collections.emptyList();
 		}
 		List<Expr> references = new ArrayList<>();
-		collectReferences(parsed.expr(), references);
+		collectReferences(parsed.expr(), references, false);
+		return Collections.unmodifiableList(references);
+	}
+
+	/**
+	 * references() に、削除されたセルへの参照(#REF!)も加えて、式に書かれた順に返します。
+	 * @return 参照の Expr のリスト。削除されたセルへの参照は Expr.Literal
+	 */
+	default List<Expr> referencesAndDeleted() {
+		if (!(this instanceof Parsed parsed)) {
+			return Collections.emptyList();
+		}
+		List<Expr> references = new ArrayList<>();
+		collectReferences(parsed.expr(), references, true);
 		return Collections.unmodifiableList(references);
 	}
 
@@ -66,21 +81,25 @@ public sealed interface Formula {
 		};
 	}
 
-	private static void collectReferences(Expr expr, List<Expr> references) {
+	private static void collectReferences(Expr expr, List<Expr> references, boolean withDeleted) {
 		switch (expr) {
 			case Expr.Reference reference -> references.add(reference);
 			case Expr.GroupReference group -> references.add(group);
 			case Expr.TableReference table -> references.add(table);
 			case Expr.Literal literal -> {
+				// エラー値のリテラルは #REF! だけ
+				if (withDeleted && literal.value() instanceof Value.Error) {
+					references.add(literal);
+				}
 			}
-			case Expr.Unary unary -> collectReferences(unary.operand(), references);
+			case Expr.Unary unary -> collectReferences(unary.operand(), references, withDeleted);
 			case Expr.Binary binary -> {
-				collectReferences(binary.leftOperand(), references);
-				collectReferences(binary.rightOperand(), references);
+				collectReferences(binary.leftOperand(), references, withDeleted);
+				collectReferences(binary.rightOperand(), references, withDeleted);
 			}
 			case Expr.Function function -> {
 				for (Expr argument : function.arguments()) {
-					collectReferences(argument, references);
+					collectReferences(argument, references, withDeleted);
 				}
 			}
 		}

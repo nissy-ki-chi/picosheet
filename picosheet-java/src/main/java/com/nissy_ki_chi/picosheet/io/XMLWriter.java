@@ -26,6 +26,7 @@ import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.Group;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
+import com.nissy_ki_chi.picosheet.TableCell;
 import com.nissy_ki_chi.picosheet.Value;
 import com.nissy_ki_chi.picosheet.internal.DateTimes;
 
@@ -100,7 +101,7 @@ public class XMLWriter {
 			attribute("roundingMode", sheet.getMathContext().getRoundingMode().name());
 			label(sheet.getLabel(), "");
 			_xml.append(">\n");
-			for (Cell cell : sorted(sheet.getCells(), Cell::getName)) {
+			for (Cell cell : plainCells(sheet)) {
 				_xml.append("    <cell");
 				attribute("name", cell.getName());
 				content("cell", cell);
@@ -264,6 +265,13 @@ public class XMLWriter {
 
 		private void reference(char c) {
 			_xml.append("&#").append((int) c).append(';');
+		}
+
+		/**
+		 * テーブルの中を除いた、シートのセルを名前の順に返します。テーブルの中のセルは、テーブルとして書きます。
+		 */
+		private static List<Cell> plainCells(Sheet sheet) {
+			return sheet.getCells().stream().filter(cell -> !(cell instanceof TableCell)).toList();
 		}
 
 		/**

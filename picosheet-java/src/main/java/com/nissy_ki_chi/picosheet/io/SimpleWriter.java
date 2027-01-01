@@ -26,6 +26,7 @@ import com.nissy_ki_chi.picosheet.ConcurrentBookWrapper;
 import com.nissy_ki_chi.picosheet.Group;
 import com.nissy_ki_chi.picosheet.Sheet;
 import com.nissy_ki_chi.picosheet.Table;
+import com.nissy_ki_chi.picosheet.TableCell;
 
 
 public class SimpleWriter {
@@ -81,7 +82,7 @@ public class SimpleWriter {
 				for (Cell cell: sheet.getCells()) {
 
 					// セルがテーブルセルの場合、ここでは出力しない
-					if (cell.getName().indexOf("#") >= 0) {
+					if (cell instanceof TableCell) {
 						continue;
 					}
 

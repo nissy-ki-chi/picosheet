@@ -20,7 +20,12 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
@@ -106,6 +111,12 @@ public abstract class Cell implements Comparable<Cell> {
 	 * 式。式を持たないセルでは null
 	 */
 	protected Formula _formula;
+
+	/**
+	 * 今の値を計算したときに読まなかった参照の、式の中の番号(Formula.referencesAndDeleted() の順)。すべて読んだら null。<br>
+	 * 参照の名前を書き換えても番号は変わらないので、そのまま使える
+	 */
+	private BitSet _unreadReferences;
 
 	/**
 	 * このセルのタイプ
@@ -702,10 +713,78 @@ public abstract class Cell implements Comparable<Cell> {
 	}
 
 	/**
+	 * 計算する中で読んだ参照を記録します(DESIGN.md 3.26)。
+	 * @param read 読んだ参照。式の木の節を、同じオブジェクトかどうかで区別する集合
+	 */
+	void recordRead(Set<Expr> read) {
+		List<Expr> references = this._formula.referencesAndDeleted();
+		BitSet unread = null;
+		if (read.size() < references.size()) {
+			unread = new BitSet(references.size());
+			for (int i = 0; i < references.size(); i++) {
+				if (!read.contains(references.get(i))) {
+					unread.set(i);
+				}
+			}
+		}
+		this._unreadReferences = unread;
+	}
+
+	/**
+	 * このセルの式に書かれた参照を、書かれた順に返します(DESIGN.md 3.26)。<br>
+	 * 値がどのセルから計算されたかを調べるときに使います。直接の参照だけを返すので、元の入力までたどるときは、
+	 * 参照先のセルでも繰り返し呼びます。循環参照があるので、一度調べたセルは飛ばしてください。<br>
+	 * 範囲とグループは1つの参照にまとめ、中のセルは<code>Reference.cells()</code>に入れます。
+	 * 同じ参照が何度も書かれていれば、その回数だけ返します。<br>
+	 * 再計算を止めている間は、<code>Reference.used()</code>は計算し直す前の値のものです。
+	 * @return 参照のリスト(変更できない)。式のないセルと、解析できなかった式のセルでは空
+	 */
+	public List<Reference> getReferences() {
+		if (this._formula == null) {
+			return List.of();
+		}
+		List<Reference> result = new ArrayList<>();
+		for (Expr expr : this._formula.referencesAndDeleted()) {
+			boolean used = this._status == CellStatus.CALCULATED
+					&& (this._unreadReferences == null || !this._unreadReferences.get(result.size()));
+			result.add(toReference(expr, used));
+		}
+		return List.copyOf(result);
+	}
+
+	private Reference toReference(Expr expr, boolean used) {
+		if (expr instanceof Expr.Literal) {
+			return new Reference(Reference.Kind.DELETED, FormulaParser.BROKEN_REFERENCE, expr.position(), null, false, used,
+					List.of());
+		}
+		Resolver resolver = getSheet().getBook().getResolver();
+		String text = Formula.nameOf(expr);
+		String target = resolver.getReferenceName(this, text);
+		Reference.Kind kind = switch (expr) {
+			case Expr.GroupReference group -> Reference.Kind.GROUP;
+			case Expr.TableReference table -> Reference.Kind.TABLE;
+			default -> Reference.Kind.CELL;
+		};
+		Collection<Cell> cells;
+		try {
+			cells = switch (kind) {
+				case GROUP -> resolver.getCellsFromGroup(target);
+				case TABLE -> resolver.getCellsFromTable(target);
+				default -> List.of(resolver.getCell(target));
+			};
+		} catch (ReferenceNotFoundException | IllegalArgumentException e) {
+			// 行番号・列番号が0や範囲の外のときは IllegalArgumentException になる
+			return new Reference(kind, text, expr.position(), target, false, used, List.of());
+		}
+		return new Reference(kind, text, expr.position(), target, true, used, List.copyOf(cells));
+	}
+
+	/**
 	 * このセルの、式関連のメンバを初期化します。
 	 */
 	private void clearForumlaMembers() {
 		this._formula = null;
+		this._unreadReferences = null;
 	}
 
 	/* (非 Javadoc)

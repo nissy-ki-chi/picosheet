@@ -20,12 +20,13 @@ import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 import com.nissy_ki_chi.picosheet.Cell.CellStatus;
@@ -202,7 +203,7 @@ public class Sheet implements Comparable<Sheet> {
 		Calculator calculator = _book.getCalculator();
 		if (calculator.isRecalcEnable()) {
 			calculator.recalcDisable();
-			for (Cell cell: getCells()) {
+			for (Cell cell: allCells()) {
 				if (cell.getCellType() == CellType.FORMULA) {
 					cell.setStatus(CellStatus.REQUIRE_CALCULATION);
 				}
@@ -212,22 +213,31 @@ public class Sheet implements Comparable<Sheet> {
 	}
 
 	/**
-	 * 指定した名前のセルがシートに存在する場合、Trueを返します
+	 * 指定した名前のセルがシートに存在する場合、Trueを返します。テーブルの中のセル(<code>t#R1C1</code>)も調べます
 	 * @param cellName 存在を確認するセル名
 	 * @return 存在する場合true、そうでない場合false
 	 * @throws IllegalArgumentException セル名が完全修飾セル名であり、そのシート名部分がこのシートの名前と異なる場合
 	 */
 	public boolean cellExists(String cellName) throws IllegalArgumentException {
-		return this._cells.containsKey(getShortName(cellName));
+		String shortName = getShortName(cellName);
+		if (this._cells.containsKey(shortName)) {
+			return true;
+		}
+		try {
+			return getCellFromTablesCell(shortName) != null;
+		} catch (NumberFormatException e) {
+			// 行番号・列番号が大きすぎて int で読めない
+			return false;
+		}
 	}
 
 	/**
-	 * 指定したセルオブジェクトがセルに存在する場合、Trueを返します
+	 * 指定したセルオブジェクトがシートに存在する場合、Trueを返します。テーブルの中のセルも調べます
 	 * @param cell 存在を確認するセルオブジェクト
 	 * @return 存在する場合true、そうでない場合false
 	 */
 	public boolean cellExists(Cell cell) {
-		return this._cells.containsValue(cell);
+		return cell != null && holds(cell);
 	}
 
 	/**
@@ -278,7 +288,7 @@ public class Sheet implements Comparable<Sheet> {
 			return this._cells.get(shortName);
 		}
 		// 見つからなかったらテーブルから探す
-		Cell tableCell = getCellFromTablesCell(cellName);
+		Cell tableCell = getCellFromTablesCell(shortName);
 		if(tableCell != null) {
 			return tableCell;
 		}
@@ -335,19 +345,32 @@ public class Sheet implements Comparable<Sheet> {
 	
 	
 	/**
-	 * このシートが保持しているすべてのセルへの参照を返します
-	 * @return シートが保持しているすべてのセルへの参照
+	 * このシートのすべてのセルを返します。テーブルの中のセルも含みます(DESIGN.md 3.26)。<br>
+	 * 並びはセル名の順です。
+	 * @return シートのすべてのセル(変更できない)
 	 */
-	public Set<Cell> getCells() {
-		return new LinkedHashSet<Cell>(_cells.values());
+	public List<Cell> getCells() {
+		return List.copyOf(cellsByName().values());
 	}
 
 	/**
-	 * このシートが保持しているすべてのセルの名前(完全修飾セル名ではないセル名)を返します
-	 * @return シートが保持しているすべてのセルの名前
+	 * このシートのすべてのセルの名前(完全修飾セル名ではないセル名)を返します。テーブルの中のセルも含みます(DESIGN.md 3.26)。<br>
+	 * 並びは名前の順で、<code>getCells()</code>と同じです。
+	 * @return シートのすべてのセルの名前(変更できない)
 	 */
-	public Set<String> getCellNames() {
-		return new HashSet<String>(_cells.keySet());
+	public List<String> getCellNames() {
+		return List.copyOf(cellsByName().keySet());
+	}
+
+	/**
+	 * このシートのすべてのセルを、名前の順に並べて返します。
+	 */
+	private SortedMap<String, Cell> cellsByName() {
+		SortedMap<String, Cell> cells = new TreeMap<String, Cell>();
+		for (Cell cell : allCells()) {
+			cells.put(cell.getName(), cell);
+		}
+		return cells;
 	}
 
 	/**

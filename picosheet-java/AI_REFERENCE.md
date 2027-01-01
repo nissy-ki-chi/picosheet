@@ -313,6 +313,41 @@ for (Cell c : book.getErrorOriginCells()) {
 
 - 再計算を止めている間（`recalcDisable()`）は、計算し直す前の値で調べます。
 
+### 値の由来をたどる（`Cell.getReferences()`）
+式に書かれた参照を、書かれた順に返します（DESIGN.md の 3.26）。値がどのセルから計算されたか、エラーがどこを通って伝わったかを調べるときに使います。**JSON でよければ、10章の `writeTrace` のほうが簡単です。**
+
+| `Reference` のメソッド | 中身 | 例（テーブル `t#` の2行目の式 `SUM(R1C2:RC2)`） |
+|---|---|---|
+| `kind()` | `CELL`、`GROUP`、`TABLE`（テーブル全体か範囲）、`DELETED`（`#REF!`） | `TABLE` |
+| `text()` | 式に書かれたままの参照 | `"R1C2:RC2"` |
+| `position()` | 式の中の位置（エラー値の `position()` と同じ数え方） | `4` |
+| `target()` | 実際に指すものの完全な名前。参照先がなければ、探した名前。`DELETED` では `null` | `"main!t#R1C2:R2C2"` |
+| `found()` | 参照先があるか | `true` |
+| `used()` | 今の値を計算したときに読んだか。`IF` で選ばれなかった側などは `false` | `true` |
+| `cells()` | 参照先のセル（`List<Cell>`）。範囲とグループでは中のセルすべて。参照先がなければ空 | `t#R1C2`、`t#R2C2` |
+
+```java
+// 元の入力までたどる
+Map<Cell, List<Reference>> seen = new LinkedHashMap<>();
+Deque<Cell> queue = new ArrayDeque<>(List.of(book.getCell("main!total")));
+while (!queue.isEmpty()) {
+    Cell cell = queue.poll();
+    if (seen.containsKey(cell)) continue;      // 循環参照があるので、調べたセルは飛ばす
+    seen.put(cell, cell.getReferences());
+    for (Reference r : seen.get(cell)) {
+        if (r.used()) queue.addAll(r.cells());
+    }
+}
+```
+
+- 返すのは直接の参照だけです。式のないセルと、読めない式（`INVALID_FORMULA`）のセルでは空のリストです。
+- 演算子の左がエラーなら右は計算しないので、`err + a` の `a` は `used()` が `false` です。
+- `VLOOKUP` などは範囲全体を読むので、どの行が選ばれたかは分かりません。
+- 再計算を止めている間の `used()` は、計算し直す前の値のものです。まだ計算していない式では、すべて `false` です。
+
+### シートのすべてのセル
+`Sheet.getCells()` と `getCellNames()` は、**テーブルの中のセルも含めて**、名前の順の `List` で返します。テーブルの外のセルだけが要るときは、`!(cell instanceof TableCell)` で絞ります。`cellExists("t#R1C1")` でも、テーブルの中のセルを調べられます。
+
 ---
 
 ## 7. 日時
@@ -573,6 +608,26 @@ String all  = writer.write(book);                                       // す�
 - 数値は `BigDecimal` のすべての桁を書きます。JavaScript のように数値を `double` で読むものでは、17桁以上の数値などの**精度が落ちることがあります**。
 - `recalcDisable()` の間は、計算し直す前の値を書きます。`recalcEnable()` のあとで書き出してください。
 - JSON の読み込みはありません。
+
+### 値の由来を受け取る（`writeTrace`）
+指定したセルから、計算で読んだ参照を元の入力までたどり、見つかったセルを1回ずつ書きます。計算を確かめるときに使います。
+
+```java
+String json = new JsonWriter().writeTrace(book, List.of("main!total"));
+```
+
+```json
+{"main!total":{"formula":"=price*2","value":2400,"references":[
+   {"text":"price","position":0,"target":"main!price","found":true,"used":true}]},
+ "main!price":{"value":1200}}
+```
+
+（見やすいように改行しています。実際は1行です）
+
+- 指定できる名前と、値の形は `write` と同じです。キーは、シートごとに分けず、完全な名前です。
+- 式のないセルには、`formula` と `references` がありません。**これが元の入力です**。
+- `references` の中身は、6章の `Reference` と同じです。`used` が `false` の参照は書きますが、その先はたどりません。
+- グループの参照には、中のセルの名前を `cells` に書きます。範囲の中のセルは、`target` の名前から分かるので書きません。
 
 ---
 
