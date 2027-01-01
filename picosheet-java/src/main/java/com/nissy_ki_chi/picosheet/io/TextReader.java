@@ -31,11 +31,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.BookLimits;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.FunctionRegistry;
 import com.nissy_ki_chi.picosheet.Group;
@@ -87,6 +89,8 @@ public class TextReader {
 
 	private final FunctionRegistry _functions;
 
+	private BookLimits _limits = BookLimits.DEFAULT;
+
 	private boolean _formulaErrorsKept = false;
 
 	/**
@@ -102,6 +106,18 @@ public class TextReader {
 	 */
 	public TextReader(FunctionRegistry functions) {
 		this._functions = functions;
+	}
+
+	/**
+	 * 作るブックの、メモリと時間の上限を指定します(DESIGN.md 3.28)。既定は {@link BookLimits#DEFAULT} です。<br>
+	 * 超えると、読み込みは {@link com.nissy_ki_chi.picosheet.LimitExceededException} になります。<br>
+	 * {@link #readValues(Book, String)} では、渡したブックの上限を使います。
+	 * @param limits 上限
+	 * @return このオブジェクトへの参照
+	 */
+	public TextReader limits(BookLimits limits) {
+		this._limits = Objects.requireNonNull(limits, "Limits cannot be null");
+		return this;
 	}
 
 	/**
@@ -377,7 +393,7 @@ public class TextReader {
 			readStatements(reader);
 
 			// 2. 名前のあるものをすべて作る。式はまだ入れないので、書く順番は自由
-			Book book = new Book(_bookName, _functions).setLabel(_bookLabel);
+			Book book = new Book(_bookName, _functions, _limits).setLabel(_bookLabel);
 			book.recalcDisable();
 			Map<Cell, Content> contents = createAll(book);
 			throwIfProblems();

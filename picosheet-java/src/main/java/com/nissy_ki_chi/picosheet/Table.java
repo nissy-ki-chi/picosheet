@@ -194,6 +194,8 @@ public class Table implements CellGroupReference {
 					" row=" + Integer.toString(rowSize) + " col=" + Integer.toString(colSize));
 		}
 
+		sheet.getBook().reserveCells(rowSize, colSize);
+
 		_name = tableName;
 		_colSize = colSize;
 		_sheet = sheet;
@@ -372,6 +374,7 @@ public class Table implements CellGroupReference {
 			throw new IllegalArgumentException("invalid addRowCount: " + Integer.toString(addRowCount));
 		}
 
+		_sheet.getBook().reserveCells(addRowCount, _colSize);
 		int oldRowSize = getRowSize();
 		createRows(oldRowSize, addRowCount);
 		cellsAdded(cellsInRows(oldRowSize, getRowSize()));
@@ -421,6 +424,7 @@ public class Table implements CellGroupReference {
 
 	/**
 	 * 末尾に行を足します。式の写しと値を続けて入れられるように、再計算はしません(DESIGN.md 5.14)。
+	 * セルの数の上限は、呼び出し側で先に確かめてください({@link Book#reserveCells(long, long)})。
 	 * @param count 足す行数
 	 * @return 再計算の要るセル。新しいセルと、このテーブルを参照しているセル
 	 */
@@ -453,6 +457,7 @@ public class Table implements CellGroupReference {
 			throw new IllegalArgumentException("ingalid addColumnCount: " + Integer.toString(addColumnCount));
 		}
 		
+		_sheet.getBook().reserveCells(_rows.size(), addColumnCount);
 		// すべての行に対し、末尾に列を追加する
 		int oldColSize = _colSize;
 		_colSize += addColumnCount;
@@ -483,6 +488,7 @@ public class Table implements CellGroupReference {
 		if (getRowSize() < rowPos) {
 			return addRow(insertRowCount);
 		}
+		_sheet.getBook().reserveCells(insertRowCount, _colSize);
 		TableShift shift = new TableShift(TableShift.Axis.ROW, rowPos, insertRowCount, false, getRowSize());
 		changeStructure(shift, List.of(), () -> createRows(rowPos - 1, insertRowCount));
 		return this;
@@ -523,6 +529,7 @@ public class Table implements CellGroupReference {
 			throw new IllegalArgumentException("invalid insertColumnCount: " + Integer.toString(size));
 		}
 
+		_sheet.getBook().reserveCells(_rows.size(), size);
 		TableShift shift = new TableShift(TableShift.Axis.COLUMN, columnPos, size, false, _colSize);
 		changeStructure(shift, List.of(), () -> {
 			_colSize += size;

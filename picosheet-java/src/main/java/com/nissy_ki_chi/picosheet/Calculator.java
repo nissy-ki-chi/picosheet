@@ -58,6 +58,34 @@ class Calculator {
 	private long _retryCount;
 
 	/**
+	 * 今の再計算で読んだセルの延べ数(DESIGN.md 3.28)
+	 */
+	private long _cellReads;
+	/**
+	 * 今の再計算で、式の結果になった文字列の長さの合計
+	 */
+	private long _textLength;
+
+	/**
+	 * 実行中の completing() の数
+	 */
+	private int _completing = 0;
+	/**
+	 * completing() の中で上限を超えたことを知らせる例外。終わりに投げる。なければ null
+	 */
+	private LimitExceededException _deferred;
+
+	/**
+	 * 循環参照の説明に名前を書くセルの数の上限
+	 */
+	private static final int MAX_LOOP_CELLS_IN_MESSAGE = 10;
+
+	/**
+	 * この桁数までの数値は、文字列の長さの合計に加えない
+	 */
+	private static final int UNCOUNTED_DIGITS = 100;
+
+	/**
 	 * このオブジェクトを所有するBookオブジェクトを指定して、このオブジェクトを初期化します。
 	 * @param _book このオブジェクトを所有するBookオブジェクト
 	 */
@@ -305,6 +333,52 @@ class Calculator {
 	 * @param stack 計算するセルのスタック
 	 */
 	private void calculate(Deque<Cell> stack) {
+		if (_deferred != null) {
+			// もう止めることが決まっている。「計算必要」の印だけを付けておく
+			return;
+		}
+		_cellReads = 0;
+		_textLength = 0;
+		try {
+			calculateAll(stack);
+		} catch (LimitExceededException e) {
+			// 途中で止めたセルも、まだ計算していないことにする
+			for (Cell cell : stack) {
+				if (cell.getStatus() == CellStatus.UNDER_CALCULATION) {
+					cell.setStatus(CellStatus.REQUIRE_CALCULATION);
+				}
+			}
+			if (_completing > 0) {
+				_deferred = e;
+				return;
+			}
+			throw e;
+		}
+	}
+
+	/**
+	 * 途中で何度か再計算する変更を、最後まで行います。<br>
+	 * 途中の再計算が上限を超えても、変更を終えてから例外を投げるので、グループに消したセルが残るようなことがありません(DESIGN.md 3.28)。
+	 * @param change セルやグループの変更
+	 */
+	void completing(Runnable change) {
+		LimitExceededException deferred = null;
+		_completing++;
+		try {
+			change.run();
+		} finally {
+			_completing--;
+			if (_completing == 0) {
+				deferred = _deferred;
+				_deferred = null;
+			}
+		}
+		if (deferred != null) {
+			throw deferred;
+		}
+	}
+
+	private void calculateAll(Deque<Cell> stack) {
 		while (!stack.isEmpty()) {
 			Cell cell = stack.peek();
 			if (cell.getStatus() != CellStatus.REQUIRE_CALCULATION && cell.getStatus() != CellStatus.UNDER_CALCULATION) {
@@ -318,6 +392,7 @@ class Calculator {
 				Formula.Parsed parsed = (Formula.Parsed) cell.formula();
 				Evaluator evaluator = new Evaluator(cell.getSheet().getMathContext(), lookup, _book.getFunctions().table());
 				Value result = evaluator.evaluate(parsed.expr());
+				countText(result);
 				// このセルで起きたエラーに、元のセルとしてこのセルの名前を入れる(DESIGN.md 3.14)
 				if (result instanceof Value.Error error && error.origin() == null) {
 					result = new Value.Error(error.kind(), cell.getFullyQualifiedName(), error.message(), error.position());
@@ -350,14 +425,43 @@ class Calculator {
 				}
 				// スタックは上から(あとで積んだ、参照される側から)回るので、参照する向きに並べ直す
 				Collections.reverse(loop);
-				String message = "Circular reference: " + loop.stream()
+				// 長い循環では、すべてのセルの説明にすべての名前を書くと、セルの数の2乗の大きさになる
+				int omitted = loop.size() - MAX_LOOP_CELLS_IN_MESSAGE;
+				String message = "Circular reference: " + loop.stream().limit(MAX_LOOP_CELLS_IN_MESSAGE)
 						.map(Cell::getFullyQualifiedName).collect(Collectors.joining(" -> "))
+						+ (omitted > 0 ? " -> ... (" + omitted + " more)" : "")
 						+ " -> " + loop.get(0).getFullyQualifiedName();
 				for (Cell looped : loop) {
 					looped.setValue(new Value.Error(ErrorKind.CIRCULAR_REFERENCE, looped.getFullyQualifiedName(), message, -1));
 					looped.setStatus(CellStatus.CALCULATED);
 				}
 			}
+		}
+	}
+
+	/**
+	 * 読むセルの数を加え、上限を超えるなら再計算を止めます。
+	 */
+	private void countReads(long cells) {
+		_cellReads += cells;
+		if (_cellReads > _book.getLimits().maxCellReads()) {
+			throw new LimitExceededException(LimitExceededException.Kind.CELL_READS, _book.getLimits().maxCellReads());
+		}
+	}
+
+	/**
+	 * 式の結果の文字列の長さを加え、上限を超えるなら再計算を止めます。桁数の多い数値も、文字列と同じくらいメモリを使うので加えます。
+	 */
+	private void countText(Value result) {
+		if (result instanceof Value.Text text) {
+			_textLength += text.value().length();
+		} else if (result instanceof Value.Numeric numeric && numeric.value().precision() > UNCOUNTED_DIGITS) {
+			_textLength += numeric.value().precision();
+		} else {
+			return;
+		}
+		if (_textLength > _book.getLimits().maxTextLength()) {
+			throw new LimitExceededException(LimitExceededException.Kind.TEXT_LENGTH, _book.getLimits().maxTextLength());
 		}
 	}
 
@@ -434,6 +538,8 @@ class Calculator {
 			Collection<Cell> cells;
 			try {
 				range = _book.getResolver().getRangeFromTable(qualify(Resolver.getAbsoluteName(_cell, table.tableReference())));
+				// 範囲のセルを集める前に数える
+				countReads((long) range.getRowSize() * range.getColSize());
 				// Range.getCells() は行ごとの順(左から右、上から下)。範囲の外の行や列があると IllegalArgumentException
 				cells = range.getCells();
 			} catch (ReferenceNotFoundException | IllegalArgumentException e) {
@@ -452,6 +558,7 @@ class Calculator {
 			} catch (ReferenceNotFoundException e) {
 				return new Argument.Single(referenceNotFound(group.groupReference()));
 			}
+			countReads(cells.size());
 			return new ValueBag(valuesOf(cells));
 		}
 
@@ -464,6 +571,7 @@ class Calculator {
 		 * 参照先のセルの値を返します。
 		 */
 		private Value valueOf(Cell referCell) {
+			countReads(1);
 			checkCalculated(referCell);
 			if (isPending(referCell)) {
 				throw new NotYetCalculated(List.of(referCell));

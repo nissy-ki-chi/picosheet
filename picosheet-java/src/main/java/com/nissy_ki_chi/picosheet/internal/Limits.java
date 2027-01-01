@@ -43,6 +43,22 @@ public final class Limits {
 	 */
 	public static final int MAX_TEXT_LENGTH = 32_767;
 
+	/**
+	 * 式の長さの上限です(Excel と同じ)。1つの値だけの文字列には当てはめません(DESIGN.md 3.28)。
+	 */
+	public static final int MAX_FORMULA_LENGTH = 8192;
+
+	/**
+	 * 括弧・関数・前置の符号の、入れ子の深さの上限です。
+	 */
+	public static final int MAX_NESTING = 100;
+
+	/**
+	 * 式の木の深さの上限です。1+1+1 のように演算子をつなぐと、1つごとに深くなります。<br>
+	 * 木をたどる処理は再帰なので、スレッドのスタックが512KBでも足りる深さにする。
+	 */
+	public static final int MAX_TREE_DEPTH = 500;
+
 	static final Value.Error NUMBER_TOO_LARGE = new Value.Error(ErrorKind.INVALID_NUMBER,
 			"The number has more than " + MAX_DIGITS + " digits");
 

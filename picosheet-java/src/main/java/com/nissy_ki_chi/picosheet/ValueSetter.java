@@ -117,6 +117,13 @@ final class ValueSetter {
 			throw new InvalidValuesException(problems);
 		}
 
+		// すべてのテーブルの分をまとめて確かめ、上限を超えるなら何も変えない
+		long addedCells = 0;
+		for (TablePlan plan : plans.values()) {
+			addedCells += (long) (plan._rowSize - plan._oldRowSize) * plan._table.getColSize();
+		}
+		book.reserveCells(addedCells, 1);
+
 		// 2. すべて入れる。写す式が新しい行も参照できるように、先にすべてのテーブルの行を足す
 		Set<Cell> changed = new LinkedHashSet<>();
 		for (TablePlan plan : plans.values()) {

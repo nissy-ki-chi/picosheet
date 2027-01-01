@@ -19,7 +19,6 @@ package com.nissy_ki_chi.picosheet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -161,10 +160,7 @@ public class Group implements CellGroupReference {
 	 */
 	public Group addCells(Collection<Cell> cells) {
 
-		Iterator<Cell> iter = cells.iterator();
-		while(iter.hasNext()) {
-			addCell(iter.next());
-		}
+		_sheet.getBook().getCalculator().completing(() -> cells.forEach(this::addCell));
 		return this;
 	}
 

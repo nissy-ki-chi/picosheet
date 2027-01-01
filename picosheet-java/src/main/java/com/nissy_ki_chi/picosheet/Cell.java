@@ -415,11 +415,11 @@ public abstract class Cell implements Comparable<Cell> {
 
 		// 値をセット
 		this._value = value;
+		// 計算式関連のメンバをクリア(再計算が上限で止まっても残らないように、先に行う)
+		this.clearForumlaMembers();
+
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
-
-		// 計算式関連のメンバをクリア
-		this.clearForumlaMembers();
 
 		return this;
 
@@ -467,11 +467,11 @@ public abstract class Cell implements Comparable<Cell> {
 		// 値をセット
 		this._value = new Value.Text(string);
 
+		// 計算式関連のメンバをクリア(再計算が上限で止まっても残らないように、先に行う)
+		this.clearForumlaMembers();
+
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
-
-		// 計算式関連のメンバをクリア
-		this.clearForumlaMembers();
 
 		return this;
 
@@ -491,11 +491,11 @@ public abstract class Cell implements Comparable<Cell> {
 		// 値をセット
 		this._value = new Value.Bool(bool);
 
+		// 計算式関連のメンバをクリア(再計算が上限で止まっても残らないように、先に行う)
+		this.clearForumlaMembers();
+
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
-
-		// 計算式関連のメンバをクリア
-		this.clearForumlaMembers();
 
 		return this;
 	}
@@ -527,11 +527,11 @@ public abstract class Cell implements Comparable<Cell> {
 		// 値をセット
 		this._value = value;
 
+		// 計算式関連のメンバをクリア(再計算が上限で止まっても残らないように、先に行う)
+		this.clearForumlaMembers();
+
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
-
-		// 計算式関連のメンバをクリア
-		this.clearForumlaMembers();
 
 		return this;
 	}
@@ -611,11 +611,11 @@ public abstract class Cell implements Comparable<Cell> {
 		// 値をセット
 		this._value = EMPTY_VALUE;
 
+		// 計算式関連のメンバをクリア(再計算が上限で止まっても残らないように、先に行う)
+		this.clearForumlaMembers();
+
 		// このセルを参照しているセルについて再計算が必要
 		getCalculator().calc(this);
-
-		// 計算式関連のメンバをクリア
-		this.clearForumlaMembers();
 
 		return this;
 	}
@@ -672,7 +672,7 @@ public abstract class Cell implements Comparable<Cell> {
 			}
 		}
 		if (copied > 0) {
-			this._formula = FormulaParser.makeFormula(newSource.append(source, copied, source.length()).toString());
+			this._formula = FormulaParser.makeRewrittenFormula(newSource.append(source, copied, source.length()).toString());
 		}
 	}
 

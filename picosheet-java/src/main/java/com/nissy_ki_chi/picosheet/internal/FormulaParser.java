@@ -121,9 +121,26 @@ public final class FormulaParser {
 	 * @throws NullPointerException formulaString が null の場合
 	 */
 	public static Formula makeFormula(String formulaString) {
+		return makeFormula(formulaString, Limits.MAX_FORMULA_LENGTH);
+	}
+
+	/**
+	 * 参照を書き換えた式を解析します。名前や番号が長くなることがあるので、長さの上限は当てはめません(DESIGN.md 3.28)。
+	 * @param formulaString 式の文字列(先頭の = は含まない)
+	 */
+	public static Formula makeRewrittenFormula(String formulaString) {
+		return makeFormula(formulaString, Integer.MAX_VALUE);
+	}
+
+	private static Formula makeFormula(String formulaString, int maxLength) {
 		Objects.requireNonNull(formulaString, "Formula string cannot be null");
 		try {
-			return new Formula.Parsed(formulaString, parse(tokenize(formulaString)));
+			List<Token> tokens = tokenize(formulaString);
+			// 長い文字列や負の数を1つだけ書いたものは、式ではなく値(DESIGN.md 5.5)
+			if (formulaString.length() > maxLength && tokens.size() > 2) {
+				throw new FormulaException("The formula is longer than " + maxLength + " characters", maxLength);
+			}
+			return new Formula.Parsed(formulaString, parse(tokens));
 		} catch (FormulaException e) {
 			return new Formula.Invalid(formulaString, e.getPosition(), e.getMessage());
 		}
@@ -308,6 +325,11 @@ public final class FormulaParser {
 		 */
 		private int _index = 0;
 
+		/**
+		 * 今いる、括弧・関数・前置の符号の入れ子の深さ
+		 */
+		private int _nesting = 0;
+
 		ExprBuilder(List<Token> tokens) {
 			this._tokens = tokens;
 		}
@@ -320,7 +342,47 @@ public final class FormulaParser {
 			if (_index < _tokens.size()) {
 				throw unexpected(_tokens.get(_index));
 			}
+			checkDepth(expr);
 			return expr;
+		}
+
+		/**
+		 * 木の深さが上限を超えないことを確かめます。深い木でも調べられるように、再帰を使いません。
+		 */
+		private static void checkDepth(Expr root) throws FormulaException {
+			List<Expr> level = List.of(root);
+			for (int depth = 0; !level.isEmpty(); depth++) {
+				if (depth > Limits.MAX_TREE_DEPTH) {
+					throw new FormulaException("The formula has more than " + Limits.MAX_TREE_DEPTH
+							+ " chained or nested operations", level.get(0).position());
+				}
+				List<Expr> next = new ArrayList<>();
+				for (Expr expr : level) {
+					switch (expr) {
+						case Expr.Unary unary -> next.add(unary.operand());
+						case Expr.Binary binary -> {
+							next.add(binary.leftOperand());
+							next.add(binary.rightOperand());
+						}
+						case Expr.Function function -> next.addAll(function.arguments());
+						default -> {
+							// 参照と値は、下に節を持たない
+						}
+					}
+				}
+				level = next;
+			}
+		}
+
+		/**
+		 * 入れ子に入ります。出るときは _nesting を1減らします。
+		 * @param token 入れ子の始まりの字句
+		 */
+		private void enter(Token token) throws FormulaException {
+			if (++_nesting > Limits.MAX_NESTING) {
+				throw new FormulaException("The formula is nested more than " + Limits.MAX_NESTING + " levels deep at position "
+						+ token.position(), token.position());
+			}
 		}
 
 		/**
@@ -361,12 +423,18 @@ public final class FormulaParser {
 		 */
 		private Expr parsePrefix() throws FormulaException {
 			if (isNext(Token.Operator.Symbol.PLUS)) {
-				int position = next().position();
-				return new Expr.Unary(Expr.Unary.UnaryOperatorType.PLUS, parsePrefix(), position);
+				Token sign = next();
+				enter(sign);
+				Expr operand = parsePrefix();
+				_nesting--;
+				return new Expr.Unary(Expr.Unary.UnaryOperatorType.PLUS, operand, sign.position());
 			}
 			if (isNext(Token.Operator.Symbol.MINUS)) {
-				int position = next().position();
-				return new Expr.Unary(Expr.Unary.UnaryOperatorType.NEGATE, parsePrefix(), position);
+				Token sign = next();
+				enter(sign);
+				Expr operand = parsePrefix();
+				_nesting--;
+				return new Expr.Unary(Expr.Unary.UnaryOperatorType.NEGATE, operand, sign.position());
 			}
 			return parsePrimary();
 		}
@@ -383,7 +451,9 @@ public final class FormulaParser {
 				case Token.TableReference table -> throw rangeNotAllowed(table);
 				case Token.Function function -> parseFunction(function);
 				case Token.Operator operator when operator.symbol() == Token.Operator.Symbol.LEFT_PARENTHESIS -> {
+					enter(operator);
 					Expr inner = parseBinary(0);
+					_nesting--;
 					expect(Token.Operator.Symbol.RIGHT_PARENTHESIS);
 					yield inner;
 				}
@@ -396,6 +466,7 @@ public final class FormulaParser {
 		 */
 		private Expr parseFunction(Token.Function function) throws FormulaException {
 			expect(Token.Operator.Symbol.LEFT_PARENTHESIS);
+			enter(function);
 			List<Expr> arguments = new ArrayList<>();
 			if (!isNext(Token.Operator.Symbol.RIGHT_PARENTHESIS)) {
 				do {
@@ -403,6 +474,7 @@ public final class FormulaParser {
 				} while (accept(Token.Operator.Symbol.COMMA));
 			}
 			expect(Token.Operator.Symbol.RIGHT_PARENTHESIS);
+			_nesting--;
 			return new Expr.Function(function.functionName(), arguments, function.position());
 		}
 

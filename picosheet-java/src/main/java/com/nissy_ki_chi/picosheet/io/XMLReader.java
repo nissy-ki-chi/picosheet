@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -46,6 +47,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import com.nissy_ki_chi.picosheet.Book;
+import com.nissy_ki_chi.picosheet.BookLimits;
 import com.nissy_ki_chi.picosheet.Cell;
 import com.nissy_ki_chi.picosheet.FunctionRegistry;
 import com.nissy_ki_chi.picosheet.Group;
@@ -69,6 +71,8 @@ public class XMLReader {
 
 	private final FunctionRegistry _functions;
 
+	private BookLimits _limits = BookLimits.DEFAULT;
+
 	/**
 	 * 組み込みの関数だけを使えるブックを作るオブジェクトを作成します。
 	 */
@@ -82,6 +86,17 @@ public class XMLReader {
 	 */
 	public XMLReader(FunctionRegistry functions) {
 		this._functions = functions;
+	}
+
+	/**
+	 * 作るブックの、メモリと時間の上限を指定します(DESIGN.md 3.28)。既定は {@link BookLimits#DEFAULT} です。<br>
+	 * 超えると、読み込みは {@link com.nissy_ki_chi.picosheet.LimitExceededException} になります。
+	 * @param limits 上限
+	 * @return このオブジェクトへの参照
+	 */
+	public XMLReader limits(BookLimits limits) {
+		this._limits = Objects.requireNonNull(limits, "Limits cannot be null");
+		return this;
 	}
 
 	/**
@@ -158,7 +173,7 @@ public class XMLReader {
 		/**
 		 * 名前に誤りのあるシートの中身も調べるために、代わりに使うブック
 		 */
-		private final Book _scratch = new Book("scratch");
+		private final Book _scratch = new Book("scratch", _limits);
 
 		Book load(Source source) throws IOException, XMLReadException {
 			// 1. XML として読む。構文が壊れていれば、そこで止まる
@@ -299,7 +314,7 @@ public class XMLReader {
 			}
 			checkAttributes(element, Set.of("name", "formatVersion", "label", "escaped"));
 			String name = name(element, Book::isValidBookName);
-			Book book = new Book(name == null ? "scratch" : name, _functions);
+			Book book = new Book(name == null ? "scratch" : name, _functions, _limits);
 			book.recalcDisable();
 			_scratch.recalcDisable();
 			book.setLabel(label(element));

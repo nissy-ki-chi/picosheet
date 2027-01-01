@@ -272,6 +272,7 @@ public class Sheet implements Comparable<Sheet> {
 			return this._cells.get(shortName);
 		} else {
 			// そうでない場合、新しいセルを作成し、返す
+			_book.reserveCells(1, 1);
 			Cell cell = new PlainCell(shortName, this, forTableCell);
 			this._cells.put(shortName, cell);
 			return cell;
@@ -431,6 +432,17 @@ public class Sheet implements Comparable<Sheet> {
 	}
 
 	/**
+	 * このシートのセルの数を、テーブルの中のセルも含めて返します。
+	 */
+	long cellCount() {
+		long count = this._cells.size();
+		for (Table table : this._tables.values()) {
+			count += (long) table.getRowSize() * table.getColSize();
+		}
+		return count;
+	}
+
+	/**
 	 * このシートのセルを、テーブルの中のセルも含めて返します。
 	 */
 	List<Cell> allCells() {
@@ -451,6 +463,10 @@ public class Sheet implements Comparable<Sheet> {
 	 * @param newCellName 変更後のセル名
 	 */
 	public void renameCell(String cellName, String newCellName) {
+		_book.getCalculator().completing(() -> renameCellWithRecalc(cellName, newCellName));
+	}
+
+	private void renameCellWithRecalc(String cellName, String newCellName) {
 
 		String shortCellName, shortNewCellName;
 		shortCellName = getShortName(cellName);
@@ -533,9 +549,12 @@ public class Sheet implements Comparable<Sheet> {
 			return;
 		}
 		this._cells.remove(cell.getName());
-		deleteReferences(List.of(cell));
-		this.getBook().getCalculator().recalcReferencingCells(
-				new ArrayList<Cell>(this.getBook().getResolver().getDirectReferencingCells(cell)));
+		Calculator calculator = this.getBook().getCalculator();
+		calculator.completing(() -> {
+			deleteReferences(List.of(cell));
+			calculator.recalcReferencingCells(
+					new ArrayList<Cell>(this.getBook().getResolver().getDirectReferencingCells(cell)));
+		});
 	}
 
 	/**
@@ -800,8 +819,12 @@ public class Sheet implements Comparable<Sheet> {
 		if (this._tables.get(table.getName()) != table) {
 			return;
 		}
-		Collection<Cell> cells = table.getCells();
 		this._tables.remove(table.getName());
+		_book.getCalculator().completing(() -> deleteCellsOf(table));
+	}
+
+	private void deleteCellsOf(Table table) {
+		Collection<Cell> cells = table.getCells();
 		deleteReferences(cells);
 		// このテーブルを参照していた(そして参照できなくなる)セルがある場合、それらのセルを再計算する
 		Resolver resolver = this.getBook().getResolver();

@@ -273,13 +273,31 @@ switch (cell.getValue()) {
 | セルに入れる数値 | 計算した数値と同じ | `setNumberValue` は `IllegalArgumentException`、`setValues` は `InvalidValuesException`、テキストと XML は読み込みの誤り。`setValue(String)` では文字列になる |
 | シートの有効桁数 | 1000（0は無制限として使える） | `setMathContext` は `IllegalArgumentException`、テキストと XML は読み込みの誤り |
 
-- セルの数や、式とつながりの長さには上限がありません（#40）。信頼できない定義を読み込むときは、大きさを呼び出し側でも制限してください。
+### 式とブックの大きさの上限
+式は8,192文字、括弧や関数の入れ子は100段、`1+1+1` のような演算子のつながりは500個までです。超えると `INVALID_FORMULA` になります（変えることはできません）。長い足し算は `SUM` で書きます。
+
+ブックの大きさと計算の量の上限は、ブックごとに変えられます。
+
+| `BookLimits` | 既定値 | 数えるもの |
+|---|---|---|
+| `maxCells` | 100万 | ブックの中のセル（テーブルの空のセルも） |
+| `maxCellReads` | 5億 | 1回の再計算で、式が読むセルの延べ数。1000行5列の表を引く `VLOOKUP` 1つで5,000 |
+| `maxTextLength` | 1億 | 1回の再計算で、式の結果になる文字列の長さの合計 |
+
+```java
+BookLimits limits = BookLimits.DEFAULT.withMaxCells(5_000_000);
+Book book = new Book("b", limits);
+Book loaded = new TextReader().limits(limits).read(text);   // XMLReader も同じ
+```
+
+- 超えると、エラー値ではなく `LimitExceededException` が投げられます。`getKind()` が `CELLS` なら、ブックは変わっていません。`CELL_READS` と `TEXT_LENGTH` なら、入れた値は残り、計算していないセルは前の値のまま `getStatus()` が `REQUIRE_CALCULATION` になります。原因を直して `book.recalcEnable()` を呼ぶと、計算し直します。
+- 信頼できない定義を読み込むときは、上限を既定値より下げ、受け取るファイルの大きさも呼び出し側で制限してください。
 
 ---
 
 ## 6. エラーの見つけ方（**重要**）
 
-式の中で起きたことは、すべてエラー値（`Value.Error`）になります。例外が投げられるのは、ない名前のセルを `getCell` に渡すなど、API の使い方を誤ったときだけです（DESIGN.md の 3.14）。
+式の中で起きたことは、すべてエラー値（`Value.Error`）になります。例外が投げられるのは、ない名前のセルを `getCell` に渡すなど API の使い方を誤ったときと、ブックの上限を超えたとき（5章の `LimitExceededException`）だけです（DESIGN.md の 3.14、3.28）。
 エラーかどうかは**値**で分かります。`getStatus()` は計算の進み具合（`REQUIRE_CALCULATION`・`UNDER_CALCULATION`・`CALCULATED`）だけを表し、エラーのセルも `CALCULATED` です。
 
 ### エラー値が持つ情報

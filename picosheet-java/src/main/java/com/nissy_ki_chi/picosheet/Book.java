@@ -57,6 +57,14 @@ public class Book {
 	 */
 	private final FunctionRegistry _functions;
 	/**
+	 * メモリと時間の上限(DESIGN.md 3.28)
+	 */
+	private final BookLimits _limits;
+	/**
+	 * セルの数。削除したセルは引かないので、実際の数より多いことがある
+	 */
+	private long _cellCount = 0;
+	/**
 	 * ラベル
 	 */
 	private String _label = "";
@@ -80,6 +88,7 @@ public class Book {
 	@SuppressWarnings("unused")
 	private Book() {
 		this._functions = null;
+		this._limits = null;
 	}
 
 	/**
@@ -98,12 +107,34 @@ public class Book {
 	 * @throws IllegalArgumentException ブック名が正しくない場合
 	 */
 	public Book(String bookName, FunctionRegistry functions) throws IllegalArgumentException {
+		this(bookName, functions, BookLimits.DEFAULT);
+	}
+
+	/**
+	 * ブック名と、メモリと時間の上限を指定してブックを作成します。
+	 * @param bookName ブック名
+	 * @param limits 上限
+	 * @throws IllegalArgumentException ブック名が正しくない場合
+	 */
+	public Book(String bookName, BookLimits limits) throws IllegalArgumentException {
+		this(bookName, FunctionRegistry.withBuiltins(), limits);
+	}
+
+	/**
+	 * ブック名と、使える関数と、メモリと時間の上限を指定してブックを作成します。
+	 * @param bookName ブック名
+	 * @param functions 関数の一覧。写して使うので、あとから変えてもこのブックには影響しません
+	 * @param limits 上限
+	 * @throws IllegalArgumentException ブック名が正しくない場合
+	 */
+	public Book(String bookName, FunctionRegistry functions, BookLimits limits) throws IllegalArgumentException {
 
 		// ブック名のチェック
 		validateBookName(bookName);
 
 		this._name = bookName;
 		this._functions = functions.copy();
+		this._limits = Objects.requireNonNull(limits, "Limits cannot be null");
 		this._calculator = new Calculator(this);
 		this._resolver = new Resolver(this);
 	}
@@ -144,6 +175,36 @@ public class Book {
 	public Book setLabel(String label) {
 		this._label = Objects.requireNonNull(label, "Label cannot be null");
 		return this;
+	}
+
+	/**
+	 * このブックの、メモリと時間の上限を返します。
+	 * @return 上限
+	 */
+	public BookLimits getLimits() {
+		return _limits;
+	}
+
+	/**
+	 * セルを増やす前に、上限を超えないことを確かめます(DESIGN.md 3.28)。<br>
+	 * 削除のたびに引くと漏れやすいので、増えた数だけを数えておき、上限に届いたときに実際の数を数え直します。
+	 * @param rows 増やす行数。セル1つなら1
+	 * @param columns 1行ごとに増やすセルの数。セル1つなら1
+	 * @throws LimitExceededException 上限を超える場合。ブックは変わらない
+	 */
+	void reserveCells(long rows, long columns) {
+		// rows も columns も int の範囲なので、掛けてもあふれない
+		long added = rows * columns;
+		if (added > _limits.maxCells() - _cellCount) {
+			_cellCount = 0;
+			for (Sheet sheet : this._sheets.values()) {
+				_cellCount += sheet.cellCount();
+			}
+			if (added > _limits.maxCells() - _cellCount) {
+				throw new LimitExceededException(LimitExceededException.Kind.CELLS, _limits.maxCells());
+			}
+		}
+		_cellCount += added;
 	}
 
 	/**
